@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+*.env
+credenciais*.json
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+*.log
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+midia/
