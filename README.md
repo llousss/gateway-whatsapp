@@ -1,5 +1,7 @@
 # Gateway do WhatsApp
 
+[![testes](https://github.com/llousss/gateway-whatsapp/actions/workflows/testes.yml/badge.svg)](https://github.com/llousss/gateway-whatsapp/actions/workflows/testes.yml)
+
 Porta única de entrada do WhatsApp oficial (Cloud API da Meta): recebe o webhook, registra, deduplica e entrega cada
 mensagem ao tratador certo; a resposta do motorista vai a uma procedure do ERP, que decide o efeito.
 
