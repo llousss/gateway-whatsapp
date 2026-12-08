@@ -42,6 +42,10 @@ flowchart LR
 - Uma API interna (`/interno/*`, só da própria máquina e com token) alimenta as telas de conversa dos painéis: eventos,
   conversas com texto, áudio, foto e vídeo, resposta manual à pergunta e texto livre dentro da janela de 24 h.
 
+## Mapa da arquitetura
+
+Mapa interativo com as camadas, os fluxos passo a passo e os gargalos, cada um apontando a linha do código: [abrir o mapa](https://matheusggl.pages.dev/arquitetura/gateway-whatsapp). A fonte está em [`docs/arquitetura/`](docs/arquitetura/) (`arquitetura.json` e `metricas.json` geram o `painel.html`).
+
 ## Decisões técnicas
 
 - **Deduplicação no registro em disco, não em memória** — a Meta às vezes entrega a mesma mensagem duas vezes; com a

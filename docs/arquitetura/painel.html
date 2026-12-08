@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquitetura · Gateway do WhatsApp</title>
+<style>
+:root{
+  --bg:#f4f5f7; --surface:#fff; --surface-2:#f0f2f5; --surface-3:#e7eaef;
+  --line:#e1e5eb; --line-2:#ccd3dc; --ink:#111620; --ink-2:#444e5f; --ink-3:#768093;
+  --accent:#2563eb; --accent-2:#e3ebfd; --ok:#16803c; --ok-2:#dff3e6; --warn:#b45309; --warn-2:#fdf0dc;
+  --crit:#c62828; --crit-2:#fbe4e4; --band-a:#f9fafb; --band-b:#f3f5f8;
+  --c0:#4f5bd5; --c1:#0f8f8a; --c2:#2563eb; --c3:#7c3aed; --c4:#5b6474; --c5:#0e7490;
+  --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.07);
+  --shadow-2:0 10px 30px rgba(16,24,40,.14);
+  --r:12px;
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --mono:"Cascadia Code","Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
+  color-scheme:light;
+}
+[data-tema=escuro]{
+  --bg:#0c0f14; --surface:#141920; --surface-2:#1a2029; --surface-3:#222a35;
+  --line:#242b36; --line-2:#334051; --ink:#e7eaf0; --ink-2:#a9b1be; --ink-3:#758092;
+  --accent:#6d9cff; --accent-2:#1b2a48; --ok:#4ade80; --ok-2:#11301d; --warn:#f2a54d; --warn-2:#382810;
+  --crit:#f87171; --crit-2:#3b1a1a; --band-a:#11151b; --band-b:#0f1318;
+  --c0:#8f97ff; --c1:#2dd4bf; --c2:#63a6fb; --c3:#a98bfa; --c4:#9aa6b8; --c5:#22d3ee;
+  --shadow:0 1px 2px rgba(0,0,0,.35); --shadow-2:0 12px 30px rgba(0,0,0,.55);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.num{font-variant-numeric:tabular-nums}
+#app{max-width:1640px;margin:0 auto;padding:22px 24px 40px}
+
+/* ---------- topo ---------- */
+.topo{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;flex-wrap:wrap}
+.topo-id{display:flex;gap:14px;align-items:center;min-width:0}
+.marca{width:42px;height:42px;border-radius:11px;background:var(--ink);color:var(--bg);display:grid;place-items:center;flex:none}
+.marca svg{width:22px;height:22px}
+h1{font-size:21px;line-height:1.2;margin:0;font-weight:650;letter-spacing:-.01em}
+.frase{margin:3px 0 0;color:var(--ink-2);max-width:820px}
+.topo-meta{display:flex;align-items:center;gap:10px;color:var(--ink-3);font-size:12.5px;flex-wrap:wrap}
+.topo-meta .sep{width:3px;height:3px;border-radius:50%;background:var(--line-2)}
+.btn-icone{border:1px solid var(--line);background:var(--surface);border-radius:9px;height:32px;min-width:32px;padding:0 9px;display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--ink-2);box-shadow:var(--shadow)}
+.btn-icone:hover{border-color:var(--line-2);color:var(--ink)}
+.btn-icone svg{width:16px;height:16px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 18px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 10px;font-size:12.5px;color:var(--ink-2);white-space:nowrap}
+.chip b{color:var(--ink);font-weight:600}
+.chip .pt{width:7px;height:7px;border-radius:50%}
+
+/* ---------- KPIs ---------- */
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:13px 15px 12px;text-align:left;box-shadow:var(--shadow);position:relative;transition:border-color .15s,transform .15s}
+.kpi:hover{border-color:var(--line-2);transform:translateY(-1px)}
+.kpi .rot{font-size:12px;color:var(--ink-3);display:flex;align-items:center;gap:6px}
+.kpi .val{font-size:26px;font-weight:650;letter-spacing:-.02em;margin:2px 0 1px;line-height:1.15}
+.kpi .dica{font-size:12.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi.alerta .val{color:var(--crit)}
+.kpi.alerta::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--crit)}
+.kpi .seta{position:absolute;right:12px;top:12px;color:var(--ink-3);opacity:0;transition:opacity .15s}
+.kpi:hover .seta{opacity:1}
+
+/* ---------- palco: mapa + lateral ---------- */
+.palco{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;align-items:stretch}
+.mapa-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.mapa-barra{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 10px 10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.lentes{display:flex;gap:2px;background:var(--surface-2);border-radius:10px;padding:3px}
+.lente{border:0;background:transparent;border-radius:8px;padding:6px 12px;display:inline-flex;align-items:center;gap:7px;color:var(--ink-2);font-weight:550;font-size:13px;white-space:nowrap}
+.lente svg{width:15px;height:15px;opacity:.85}
+.lente:hover{color:var(--ink)}
+.lente[aria-selected=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.lente .qt{font-size:11px;font-weight:600;background:var(--surface-3);color:var(--ink-2);border-radius:999px;padding:0 6px;min-width:18px;text-align:center}
+.lente .qt.crit{background:var(--crit-2);color:var(--crit)}
+.ferramentas{display:flex;gap:8px;align-items:center}
+.busca{position:relative}
+.busca input{height:32px;width:220px;border:1px solid var(--line);border-radius:9px;background:var(--surface);padding:0 30px 0 32px;outline:none}
+.busca input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-2)}
+.busca .lupa{position:absolute;left:10px;top:8px;width:16px;height:16px;color:var(--ink-3)}
+.busca kbd{position:absolute;right:8px;top:7px;font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--ink-3);background:var(--surface-2)}
+.busca ul{position:absolute;top:36px;right:0;width:300px;list-style:none;margin:0;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow-2);z-index:20;display:none}
+.busca ul.aberta{display:block}
+.busca li{padding:7px 9px;border-radius:7px;cursor:pointer;display:flex;gap:9px;align-items:center}
+.busca li[aria-selected=true],.busca li:hover{background:var(--surface-2)}
+.busca li small{color:var(--ink-3);margin-left:auto;font-size:11.5px}
+.zoom{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;box-shadow:var(--shadow)}
+.zoom button{border:0;background:var(--surface);height:30px;min-width:30px;padding:0 9px;color:var(--ink-2)}
+.zoom button+button{border-left:1px solid var(--line)}
+.zoom button:hover{background:var(--surface-2);color:var(--ink)}
+.btn-icone[aria-pressed=false]{color:var(--ink-3)}
+
+.mapa{position:relative;flex:1;height:clamp(460px,calc(100vh - 290px),820px);background:var(--surface);cursor:grab;touch-action:none}
+.mapa.arrastando{cursor:grabbing}
+#svg{width:100%;height:100%;display:block;user-select:none}
+.legenda{position:absolute;left:12px;bottom:12px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:12px;color:var(--ink-2);display:flex;flex-wrap:wrap;gap:6px 14px;max-width:calc(100% - 24px);pointer-events:none}
+.legenda span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.legenda i{display:inline-block;width:10px;height:10px;border-radius:3px}
+.legenda i.linha{width:18px;height:0;border-top:2px solid var(--ink-3);border-radius:0}
+.legenda i.linha.trac{border-top-style:dashed}
+.dica-mapa{position:absolute;right:12px;bottom:12px;font-size:11.5px;color:var(--ink-3);pointer-events:none}
+
+/* nós do mapa (SVG) */
+.banda-rot{font-size:10.5px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;fill:var(--ink-3)}
+.banda-desc{font-size:11px;fill:var(--ink-3);opacity:.85}
+.no{cursor:pointer;transition:opacity .2s}
+.no .fundo{fill:var(--surface);stroke:var(--line-2);stroke-width:1;transition:stroke .15s,fill .15s}
+.no .sombra{fill:#101828;opacity:.06}
+[data-tema=escuro] .no .sombra{fill:#000;opacity:.35}
+.no:hover .fundo,.no:focus-visible .fundo{stroke:var(--ink-3)}
+.no:focus{outline:none}
+.no .nome{font-size:13px;font-weight:600;fill:var(--ink)}
+.no .sub{font-size:11.5px;fill:var(--ink-3)}
+.no.ext .fundo{stroke-dasharray:4 3}
+.no.sel .fundo{stroke:var(--accent);stroke-width:2}
+.no .anel{fill:none;stroke:var(--accent);stroke-width:2;opacity:0}
+.no.sel .anel{opacity:.25}
+.no.sev-alta .fundo{fill:var(--crit-2);stroke:var(--crit)}
+.no.sev-media .fundo{fill:var(--warn-2);stroke:var(--warn)}
+.no.sev-baixa .fundo{stroke:var(--ink-3)}
+.no.novo .fundo{stroke:var(--ok);stroke-dasharray:5 3;stroke-width:1.6;fill:var(--ok-2)}
+.no.altera .fundo{stroke:var(--warn);stroke-width:1.6}
+.no.remove{opacity:.55}
+.no.remove .fundo{stroke:var(--crit);stroke-dasharray:3 3}
+.no.remove .nome{text-decoration:line-through}
+.no.entra{animation:entra .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes entra{from{opacity:0;transform:var(--t) scale(.9)}to{opacity:1}}
+.no.spof .moldura{fill:none;stroke:var(--crit);stroke-width:1.4;stroke-dasharray:2 3}
+.tag{font-size:9.5px;font-weight:700;letter-spacing:.06em}
+.pulso{fill:none;stroke:var(--crit);stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:center;animation:pulso 2s ease-out infinite}
+@keyframes pulso{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(2.6)}}
+
+.ar{fill:none;stroke:var(--line-2);stroke-linecap:round;transition:opacity .2s,stroke .2s}
+.ar.assinc{stroke-dasharray:5 4}
+.ar.hi{stroke:var(--accent)}
+.ar.garg{stroke:var(--crit)}
+.ar.nova{stroke:var(--ok);stroke-dasharray:6 4}
+.ar.sai{stroke:var(--crit);stroke-dasharray:3 4;opacity:.5}
+.ar-toque{fill:none;stroke:transparent;stroke-width:14;cursor:help}
+.part{transition:opacity .2s}
+.part circle{fill:var(--ink-3)}
+.part.hi circle{fill:var(--accent)}
+.part.garg circle{fill:var(--crit)}
+.part.nova circle{fill:var(--ok)}
+svg.focando .no:not(.hi){opacity:.28}
+svg.focando .ar:not(.hi){opacity:.12}
+svg.focando .part:not(.hi){opacity:0}
+svg.modo-fluxo .no:not(.no-fluxo){opacity:.22}
+svg.modo-fluxo .no.no-fluxo:not(.ativo){opacity:.75}
+svg.modo-fluxo .ar{opacity:.1}
+svg.modo-fluxo .part{opacity:0}
+.trilha{fill:none;stroke:var(--accent);stroke-width:2;opacity:.35;stroke-linecap:round}
+.trilha.atual{opacity:1;stroke-width:2.6;stroke-dasharray:7 5;animation:corre 1s linear infinite}
+@keyframes corre{to{stroke-dashoffset:-24}}
+.token{fill:var(--accent)}
+.token-halo{fill:var(--accent);opacity:.22}
+.no.ativo .fundo{stroke:var(--accent);stroke-width:2;fill:var(--accent-2)}
+.rot-ar{font-size:11px;fill:var(--ink-2)}
+.rot-ar-fundo{fill:var(--surface);stroke:var(--line);rx:6}
+
+/* ---------- lateral ---------- */
+.lateral{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);min-width:0;position:relative;overflow:hidden}
+.lat-in{position:absolute;inset:0;display:flex;flex-direction:column}
+.lat-cab{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.lat-cab h2{font-size:15px;margin:0;font-weight:650}
+.lat-cab p{margin:3px 0 0;color:var(--ink-3);font-size:12.5px}
+.lat-corpo{padding:12px 16px 18px;overflow:auto;flex:1}
+.lat-corpo h3{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3);margin:18px 0 8px;font-weight:650}
+.lat-corpo h3:first-child{margin-top:4px}
+.voltar{border:0;background:none;color:var(--ink-3);padding:0;margin-bottom:8px;display:inline-flex;gap:4px;align-items:center;font-size:12.5px}
+.voltar:hover{color:var(--accent)}
+.passos{list-style:none;margin:0;padding:0;counter-reset:p}
+.passos li{position:relative;padding:0 0 12px 32px;color:var(--ink-2)}
+.passos li::before{counter-increment:p;content:counter(p);position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;background:var(--surface-2);border:1px solid var(--line);font-size:11.5px;font-weight:650;display:grid;place-items:center;color:var(--ink)}
+.passos li:not(:last-child)::after{content:"";position:absolute;left:11px;top:24px;bottom:2px;width:1px;background:var(--line)}
+.camadas-lista{display:flex;flex-direction:column;gap:2px}
+.cam-item{display:flex;gap:10px;align-items:flex-start;padding:7px 8px;border-radius:8px;margin:0 -8px}
+.cam-item:hover{background:var(--surface-2)}
+.cam-item i{width:10px;height:10px;border-radius:3px;margin-top:5px;flex:none}
+.cam-item b{font-weight:600}
+.cam-item small{display:block;color:var(--ink-3);font-size:12px}
+.cam-item .qt{margin-left:auto;color:var(--ink-3);font-size:12px}
+.card{border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--surface);transition:border-color .15s,box-shadow .15s}
+.card+.card{margin-top:8px}
+.card.clicavel{cursor:pointer}
+.card.clicavel:hover{border-color:var(--line-2);box-shadow:var(--shadow)}
+.card.aberto{border-color:var(--line-2);box-shadow:var(--shadow)}
+.card h4{margin:0;font-size:13.5px;font-weight:600;line-height:1.35}
+.card p{margin:4px 0 0;color:var(--ink-2);font-size:13px}
+.card .linha-topo{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:650;border-radius:999px;padding:1px 8px;letter-spacing:.02em;white-space:nowrap}
+.pill.alta{background:var(--crit-2);color:var(--crit)}
+.pill.media{background:var(--warn-2);color:var(--warn)}
+.pill.baixa{background:var(--surface-3);color:var(--ink-2)}
+.pill.ok{background:var(--ok-2);color:var(--ok)}
+.pill.neutra{background:var(--surface-3);color:var(--ink-2)}
+.pill.azul{background:var(--accent-2);color:var(--accent)}
+.campo{margin-top:9px}
+.campo dt{font-size:11.5px;color:var(--ink-3);font-weight:600;margin-bottom:2px}
+.campo dd{margin:0;color:var(--ink-2);font-size:13px}
+code,.mono{font-family:var(--mono);font-size:12px}
+.ev{display:inline-block;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin:2px 4px 0 0;font-family:var(--mono);font-size:11.5px;color:var(--ink-2)}
+.chip-comp{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:6px;padding:1px 7px;margin:3px 4px 0 0;font-size:12px;color:var(--ink-2);background:var(--surface);cursor:pointer}
+.chip-comp:hover{border-color:var(--accent);color:var(--accent)}
+.chip-comp i{width:7px;height:7px;border-radius:2px}
+.chip-comp.novo{border-color:var(--ok);color:var(--ok)}
+.chip-comp.sai{border-color:var(--crit);color:var(--crit);text-decoration:line-through}
+.chip-comp.muda{border-color:var(--warn);color:var(--warn)}
+.resumo-sev{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.vazio{border:1px dashed var(--line-2);border-radius:10px;padding:16px;color:var(--ink-3);font-size:13px;text-align:center}
+.vazio code{color:var(--ink-2)}
+.destaque{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--crit-2);background:color-mix(in srgb,var(--crit-2) 55%,var(--surface));border-radius:10px;padding:10px 12px;cursor:pointer}
+.destaque svg{width:18px;height:18px;color:var(--crit);flex:none;margin-top:1px}
+.destaque b{display:block;font-size:13px}
+.destaque span{font-size:12.5px;color:var(--ink-2)}
+.mudou{font-size:13px;color:var(--ink-2)}
+.mudou div{margin:3px 0}
+.seg{display:inline-flex;background:var(--surface-2);border-radius:9px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:7px;padding:4px 11px;font-size:12.5px;color:var(--ink-2);font-weight:550}
+.seg button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.player{display:flex;align-items:center;gap:6px;margin:10px 0 4px}
+.player button{border:1px solid var(--line);background:var(--surface);border-radius:8px;width:34px;height:32px;display:grid;place-items:center;color:var(--ink-2)}
+.player button:hover{color:var(--ink);border-color:var(--line-2)}
+.player button.play{background:var(--accent);border-color:var(--accent);color:#fff;width:40px}
+.player button svg{width:15px;height:15px}
+.player .prog{margin-left:auto;font-size:12px;color:var(--ink-3)}
+.barra-prog{height:3px;background:var(--surface-3);border-radius:3px;overflow:hidden;margin-bottom:10px}
+.barra-prog i{display:block;height:100%;background:var(--accent);transition:width .3s}
+.etapas{list-style:none;margin:0;padding:0}
+.etapas li{display:flex;gap:10px;padding:8px;margin:0 -8px;border-radius:8px;cursor:pointer;color:var(--ink-2)}
+.etapas li:hover{background:var(--surface-2)}
+.etapas li.feito{color:var(--ink-2)}
+.etapas li.atual{background:var(--accent-2);color:var(--ink)}
+.etapas li .n{width:22px;height:22px;border-radius:50%;border:1px solid var(--line-2);display:grid;place-items:center;font-size:11.5px;font-weight:650;flex:none;background:var(--surface)}
+.etapas li.feito .n{background:var(--surface-3);border-color:var(--surface-3)}
+.etapas li.atual .n{background:var(--accent);border-color:var(--accent);color:#fff}
+.etapas li .de-para{display:block;font-size:11.5px;color:var(--ink-3);margin-top:2px}
+.etapas li .t{margin-left:auto;font-size:11.5px;color:var(--ink-3);white-space:nowrap}
+.uso{display:flex;flex-direction:column;gap:12px}
+.uso-item{cursor:pointer}
+.uso-item .l1{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.uso-item .l1 b{font-weight:600}
+.uso-item .l2{font-size:12px;color:var(--ink-3);margin-top:3px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.medidor{height:7px;background:var(--surface-3);border-radius:4px;overflow:hidden;margin-top:5px}
+.medidor i{display:block;height:100%;border-radius:4px}
+.interruptor{position:relative;width:34px;height:20px;flex:none;border-radius:999px;border:0;background:var(--line-2);transition:background .15s;padding:0}
+.interruptor::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.interruptor[aria-checked=true]{background:var(--ok)}
+.interruptor[aria-checked=true]::after{transform:translateX(14px)}
+.det-cab{display:flex;gap:12px;align-items:center}
+.det-ico{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex:none}
+.det-ico svg{width:22px;height:22px}
+.det-cab h2{font-size:16px;margin:0}
+.det-cab small{color:var(--ink-3);font-size:12.5px}
+.meta-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.meta-grid div{background:var(--surface-2);border-radius:8px;padding:7px 9px}
+.meta-grid small{display:block;font-size:11px;color:var(--ink-3)}
+.meta-grid b{font-size:13px;font-weight:600}
+.lista-simples{list-style:none;margin:0;padding:0}
+.lista-simples li{display:flex;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px;color:var(--ink-2);align-items:baseline}
+.lista-simples li:last-child{border-bottom:0}
+.lista-simples li .dir{margin-left:auto;color:var(--ink-3);font-size:12px;white-space:nowrap}
+.lista-simples li.clic{cursor:pointer}
+.lista-simples li.clic:hover{color:var(--accent)}
+.lista-simples .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.marcadores{margin:0;padding-left:18px;color:var(--ink-2)}
+.marcadores li{margin:3px 0}
+
+/* ---------- estrutura ---------- */
+.estrutura{margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 18px 18px}
+.sec-cab{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.sec-cab h2{font-size:16px;margin:0;font-weight:650}
+.sec-cab p{margin:3px 0 0;color:var(--ink-3);font-size:12.5px}
+.lingua{margin:14px 0 4px}
+.lingua .barra{display:flex;height:8px;border-radius:5px;overflow:hidden;gap:2px}
+.lingua .barra i{display:block;height:100%}
+.lingua .leg{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:7px;font-size:12px;color:var(--ink-2)}
+.lingua .leg span{display:inline-flex;gap:6px;align-items:center}
+.lingua .leg i{width:8px;height:8px;border-radius:50%}
+.lingua .leg small{color:var(--ink-3)}
+.est-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;margin-top:12px}
+.migalhas{display:flex;gap:4px;align-items:center;font-size:12.5px;color:var(--ink-3);margin-bottom:8px;min-height:20px;flex-wrap:wrap}
+.migalhas button{border:0;background:none;padding:1px 4px;border-radius:5px;color:var(--accent)}
+.migalhas button:hover{background:var(--accent-2)}
+.migalhas span.atual{color:var(--ink);font-weight:600;padding:1px 4px}
+.treemap{position:relative;height:430px;border-radius:10px;overflow:hidden;background:var(--surface-2)}
+.tm-grupo{position:absolute;border-radius:6px;background:var(--surface);outline:1px solid var(--line);overflow:hidden}
+.tm-grupo>.tm-rot{position:absolute;left:0;right:0;top:0;height:22px;padding:3px 8px;font-size:11.5px;font-weight:650;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;background:var(--surface-2);border-bottom:1px solid var(--line)}
+.tm-grupo>.tm-rot:hover{color:var(--accent)}
+.tm-bloco{position:absolute;border-radius:4px;overflow:hidden;cursor:pointer;transition:filter .12s;border-left:3px solid var(--bl,var(--line-2))}
+.tm-bloco:hover{filter:brightness(.94)}
+[data-tema=escuro] .tm-bloco:hover{filter:brightness(1.2)}
+.tm-bloco span{display:block;padding:3px 6px;font-size:11.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:550}
+.tm-bloco small{display:block;padding:0 6px;font-size:10.5px;color:var(--ink-2);white-space:nowrap}
+.tm-bloco.pasta span::after{content:" ›";color:var(--ink-3)}
+.hotspots h3{font-size:13.5px;margin:0;font-weight:650}
+.hotspots .sub{margin:3px 0 10px;color:var(--ink-3);font-size:12.5px}
+.hot{list-style:none;margin:0;padding:0}
+.hot li{padding:8px 8px;margin:0 -8px;border-radius:8px;cursor:pointer}
+.hot li:hover{background:var(--surface-2)}
+.hot .cam{font-family:var(--mono);font-size:12px;color:var(--ink);display:flex;gap:8px;align-items:baseline}
+.hot .cam span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;min-width:0}
+.hot .cam b{font-family:var(--font);font-size:11.5px;color:var(--ink-3);font-weight:650;width:16px;flex:none}
+.hot .info{display:flex;gap:10px;align-items:center;margin:4px 0 0 24px;font-size:11.5px;color:var(--ink-3)}
+.hot .mini{flex:1;height:4px;border-radius:3px;background:var(--surface-3);overflow:hidden;max-width:110px}
+.hot .mini i{display:block;height:100%;background:var(--warn)}
+footer{margin-top:16px;color:var(--ink-3);font-size:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tip{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--bg);padding:7px 10px;border-radius:8px;font-size:12px;max-width:320px;box-shadow:var(--shadow-2);opacity:0;transition:opacity .12s}
+.tip.on{opacity:1}
+.tip b{font-weight:650}
+.tip small{opacity:.75;display:block}
+
+@media (max-width:1180px){
+  .palco{grid-template-columns:1fr}
+  .lat-in{position:static;max-height:75vh}
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .est-grid{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  #app{padding:14px 12px 28px}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lente .rot-l{display:none}
+  .ferramentas{width:100%}
+  .busca{flex:1}
+  .busca input{width:100%}
+  .mapa{height:auto}
+  #svg{height:400px}
+  .legenda{position:static;margin:0 10px 10px;max-width:none;backdrop-filter:none}
+  .dica-mapa{display:none}
+  .treemap{height:340px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media print{.mapa-barra .ferramentas,.dica-mapa{display:none}.lateral{height:auto}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topo">
+    <div class="topo-id">
+      <div class="marca" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="8.5" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v2h11v-2M12 12v2"/></svg></div>
+      <div><h1 id="t-nome"></h1><p class="frase" id="t-frase"></p></div>
+    </div>
+    <div class="topo-meta" id="t-meta"></div>
+  </header>
+  <div class="chips" id="t-stack"></div>
+  <section class="kpis" id="kpis" aria-label="Resumo"></section>
+
+  <section class="palco">
+    <div class="mapa-wrap">
+      <div class="mapa-barra">
+        <div class="lentes" role="tablist" id="lentes" aria-label="Lentes do mapa"></div>
+        <div class="ferramentas">
+          <div class="busca">
+            <svg class="lupa" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="busca" type="search" placeholder="Buscar componente" autocomplete="off" aria-label="Buscar componente">
+            <kbd>/</kbd>
+            <ul id="busca-res" role="listbox"></ul>
+          </div>
+          <button class="btn-icone" id="b-anim" aria-pressed="true" title="Pausar/retomar animação do tráfego"></button>
+          <div class="zoom"><button id="z-menos" title="Afastar" aria-label="Afastar">−</button><button id="z-ajustar" title="Enquadrar tudo">Ajustar</button><button id="z-mais" title="Aproximar" aria-label="Aproximar">+</button></div>
+        </div>
+      </div>
+      <div class="mapa" id="mapa">
+        <svg id="svg" role="img" aria-label="Mapa da arquitetura"></svg>
+        <div class="legenda" id="legenda"></div>
+        <div class="dica-mapa">Arraste para mover · Ctrl + roda para zoom</div>
+      </div>
+    </div>
+    <aside class="lateral" id="lateral" aria-live="polite"></aside>
+  </section>
+
+  <section class="estrutura" id="estrutura">
+    <div class="sec-cab">
+      <div><h2>Estrutura do código</h2><p id="est-sub"></p></div>
+      <div class="seg" id="tm-modo" role="group" aria-label="Cor dos blocos"></div>
+    </div>
+    <div class="lingua" id="lingua"></div>
+    <div class="est-grid">
+      <div><nav class="migalhas" id="migalhas" aria-label="Pasta atual"></nav><div class="treemap" id="treemap"></div></div>
+      <div class="hotspots"><h3>Arquivos que pedem atenção</h3><p class="sub" id="hot-sub"></p><ol class="hot" id="hot"></ol></div>
+    </div>
+  </section>
+  <footer id="rodape"></footer>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script id="dados" type="application/json">{"arquitetura":{"gerado_em":"2026-12-08","projeto":{"nome":"Gateway do WhatsApp","descricao":"Porta única de entrada do WhatsApp oficial (Cloud API da Meta) de uma transportadora: webhook, registro de eventos, roteamento por tratador e pergunta com prazo ao motorista.","stack":["Python 3.13","Flask + Waitress (4 threads)","SQLite (WAL)","pyodbc + SQL Server (só procedures)","WhatsApp Cloud API","Túnel reverso","pytest + GitHub Actions"],"portas":[{"porta":8000,"uso":"padrão do PORT, bind em 127.0.0.1; de fora, só /webhook pelo túnel"}],"entrypoints":[{"arquivo":"app.py","uso":"serviço (webhook, laços de envio e de mídia, API interna)"},{"arquivo":"app.py","uso":"python app.py enviar-teste [1|2|3|lembrete-2|lembrete-3]"}]},"resumo":{"frase":"Serviço que recebe o webhook do WhatsApp oficial, registra e deduplica cada evento e entrega a mensagem ao tratador certo; a resposta do motorista vai a uma procedure do ERP, que decide o efeito.","como_funciona":["Uma rotina do ERP grava a pergunta quando o veículo completa 1, 2 ou 3 h no cliente; o laço de envio lê as pendentes a cada 20 s (sp_perguntas_pendentes).","O laço envia um template com botões SIM/NÃO pela Cloud API e grava o resultado do envio no ERP (sp_pergunta_enviada); em modo validação, tudo vai para um número interno.","A resposta chega pelo túnel em POST /webhook: a assinatura HMAC-SHA256 é conferida e a mensagem é reservada no SQLite pela chave m:<wamid> (repetida é ignorada).","O roteador escolhe o tratador pelo prefixo do payload (PERG:) ou pelo texto livre; o tratador chama sp_pergunta_resposta e confirma ao motorista conforme o RESULTADO.","Os painéis leem eventos e conversas e respondem pela API /interno/*, aceita só da própria máquina e com um token por cliente."]},"camadas":[{"id":"usuarios","nome":"Quem usa e opera","descricao":"motorista, painéis da equipe, bots e CI"},{"id":"entrada","nome":"Entrada","descricao":"Meta, túnel e as duas portas HTTP do serviço"},{"id":"app","nome":"Aplicação","descricao":"roteamento, tratador e cliente da Cloud API"},{"id":"servicos","nome":"Rotinas e acesso ao ERP","descricao":"threads de segundo plano e as 4 procedures"},{"id":"dados","nome":"Dados e sistemas externos"}],"componentes":[{"id":"motorista","nome":"Motorista","camada":"usuarios","tipo":"celular","tecnologia":"WhatsApp no celular","resumo":"Recebe a pergunta com botões SIM/NÃO e responde com um toque ou por texto.","externo":true},{"id":"painel-servidor","nome":"Painel do servidor","camada":"usuarios","tipo":"navegador","tecnologia":"outro repositório · token WPP_PAINEL_TOKEN","resumo":"Tela do TI: eventos, conversas, templates da Meta e resposta manual à pergunta.","externo":true},{"id":"painel-operacional","nome":"Painel Operacional","camada":"usuarios","tipo":"navegador","tecnologia":"outro repositório · token próprio","resumo":"Tela da equipe de operação: conversas, mídia, perguntas abertas e resposta em texto livre dentro da janela de 24 h.","externo":true},{"id":"bots","nome":"Bots de WhatsApp","camada":"usuarios","tipo":"mensagem","tecnologia":"3 bots · token WPP_BOTS_TOKEN","resumo":"Bots que mandam mensagens direto pela Meta pelo mesmo número e avisam cada envio em POST /interno/envios.","externo":true},{"id":"testes","nome":"Testes (pytest + CI)","camada":"usuarios","tipo":"modulo","tecnologia":"pytest · GitHub Actions (Windows)","resumo":"Clientes falsos da Meta e do banco; cobrem assinatura, deduplicação, roteamento, templates, lembretes, mídia, tokens da API e o uso só de procedures.","arquivos":["tests/"]},{"id":"meta-api","nome":"WhatsApp Cloud API","camada":"entrada","tipo":"api","tecnologia":"Graph API v22.0 (Meta)","resumo":"Entrega as mensagens ao celular, chama o webhook com mensagens e status e serve a mídia recebida.","externo":true,"ponto_unico_falha":"um token de acesso e um app secret para o número inteiro; token expirado para envios e leitura de mídia"},{"id":"tunel","nome":"Túnel reverso","camada":"entrada","tipo":"proxy","tecnologia":"host público → localhost:PORT","resumo":"Única exposição externa: publica só o caminho /webhook; o serviço continua escutando em 127.0.0.1.","externo":true,"ponto_unico_falha":"sem o túnel, a Meta não consegue entregar as respostas"},{"id":"webhook","nome":"Webhook /webhook","camada":"entrada","tipo":"servidor","tecnologia":"Flask + Waitress, 4 threads","resumo":"GET responde a verificação da Meta; POST confere a assinatura, registra status, reserva cada mensagem e chama o roteador. Falha de gravação devolve 500 para a Meta reenviar.","responsabilidades":["HMAC-SHA256 do X-Hub-Signature-256 antes de ler o corpo","Assinatura inválida só contada por minuto (tabela recusas)","Deduplicação em memória (2000 wamids) e no SQLite","Mídia enfileirada para download fora da requisição","GET /saude só da própria máquina"],"arquivos":["app.py"],"escala":{"carga":"respostas dos motoristas + status de entrega de todas as mensagens do número (bots incluídos); volume não medido","limite":"4 threads do Waitress; cada resposta pode segurar uma thread até ~45 s no pior caso (ERP 10 s de login + 20 s de consulta, Meta 15 s)","fonte":{"carga":"estimado","limite":"codigo"}},"ponto_unico_falha":"um processo só, sem segunda instância"},{"id":"api-interna","nome":"API interna /interno","camada":"entrada","tipo":"api","tecnologia":"JSON · token por cliente","resumo":"Alimenta os painéis: saúde, eventos, conversas, mídia, perguntas abertas, resposta manual, chat e templates; recebe os avisos de envio dos bots.","responsabilidades":["Recusa pedido com cabeçalho de proxy ou que não vem de 127.0.0.1/::1","3 tokens (painel, operacional, bots) de 32+ caracteres, comparados em tempo constante","Operacional só nas rotas de ROTAS_OPERACIONAL; bots só em /interno/envios","Telefone completo e wamid nunca saem: só os 4 últimos dígitos"],"arquivos":["app.py"]},{"id":"roteador","nome":"Roteador","camada":"app","tipo":"modulo","tecnologia":"registro de tratadores","resumo":"Escolhe o tratador pelo prefixo do payload do botão; texto livre é oferecido, em ordem, aos tratadores que aceitam texto. Sem dono = CAIXA_ENTRADA.","responsabilidades":["Recusa prefixo vazio ou em conflito com outro tratador","Marca qual tratador falhou para o registro"],"arquivos":["roteador.py"]},{"id":"tratador-pergunta","nome":"Tratador da pergunta","camada":"app","tipo":"modulo","tecnologia":"prefixo PERG: + texto livre","resumo":"Lê PERG:<id>:SIM/NAO ou interpreta sim/não escrito, chama sp_pergunta_resposta e envia ao motorista o texto de confirmação conforme o RESULTADO.","responsabilidades":["Resposta escrita que cita o lembrete vale para a pergunta dele","Texto de quem não tem pergunta aberta volta para a caixa de entrada","Falha na confirmação não desfaz a resposta já gravada"],"arquivos":["app.py"]},{"id":"cliente-meta","nome":"Cliente da Cloud API","camada":"app","tipo":"modulo","tecnologia":"requests.Session, timeout 15 s","resumo":"Envia templates com botões, texto livre e lembretes; lista templates; baixa mídia só de hosts da Meta (limite de tamanho). Também lê o webhook e normaliza telefone (DDD + 8 últimos dígitos).","arquivos":["whatsapp.py"]},{"id":"config","nome":"Configuração","camada":"app","tipo":"config","tecnologia":"processo > .env > arquivo comum","resumo":"Carrega as chaves (tokens da Meta, DB_*, templates, MODO_VALIDACAO, DRY_RUN, tokens da API) sem sobrescrever variáveis do processo; o log mostra só os caminhos dos arquivos.","arquivos":["configuracao.py",".env.example"]},{"id":"laco-envio","nome":"Laço de envio","camada":"servicos","tipo":"job","tecnologia":"thread · a cada INTERVALO_ENVIO (20 s)","resumo":"Por ciclo: limpeza de retenção (a cada 6 h), envio das perguntas pendentes e, no máximo a cada 60 s, os lembretes de quem não respondeu. Exceção vira ultimo_erro_ciclo e o ciclo seguinte tenta de novo.","responsabilidades":["MODO_VALIDACAO=1 (padrão): toda pergunta vai para o número interno","DRY_RUN=1: não envia nada","Lembrete marcado no registro antes da Meta: sai uma vez só"],"arquivos":["app.py"],"escala":{"carga":"6 a 7 visitas por dia chegam a 3 h no cliente (até 3 perguntas por visita, mais os lembretes)","limite":"envio sequencial numa thread; até 15 s por chamada à Meta e uma conexão ODBC por procedure","fonte":{"carga":"medido","limite":"codigo"}}},{"id":"laco-midia","nome":"Laço de mídia","camada":"servicos","tipo":"job","tecnologia":"thread + queue.Queue · varredura 5 min","resumo":"Baixa áudio, foto, vídeo e documento que chegam pelo webhook (fila) e, a cada 5 min, o que ficou para trás; até 3 tentativas, 16 MB por arquivo.","arquivos":["app.py"]},{"id":"acesso-erp","nome":"Acesso ao ERP","camada":"servicos","tipo":"modulo","tecnologia":"pyodbc · 4 procedures · autocommit","resumo":"Único arquivo que conecta no banco: abre, executa uma das 4 procedures com parâmetros (?), fecha. Timeout de login 10 s e de consulta 20 s; APP=gateway-whatsapp para o DBA identificar.","arquivos":["banco.py"]},{"id":"registro","nome":"Registro de eventos","camada":"dados","tipo":"banco","tecnologia":"SQLite WAL · retenção 30 dias","resumo":"Uma linha por mensagem, status, envio, aviso de bot e resposta manual; chave única para deduplicar; perguntas enviadas e lembretes; conversas por telefone sem expor o número.","responsabilidades":["Estado processando/erro/ok para reentrega da Meta","processando parado há mais de 10 min volta a valer","Conexão por operação com busy_timeout de 10 s"],"arquivos":["eventos.py"],"escala":{"carga":"30 dias de eventos; limpeza a cada 6 h","limite":"um arquivo local, escrita serializada pelo SQLite","fonte":"codigo"}},{"id":"pasta-midia","nome":"Pasta de mídia","camada":"dados","tipo":"arquivo","tecnologia":"MIDIA_DIR · escrita atômica","resumo":"Arquivos baixados da Meta (grava .parcial e renomeia); apagados junto com a retenção do registro.","arquivos":["app.py"]},{"id":"sql-erp","nome":"SQL Server do ERP","camada":"dados","tipo":"banco","tecnologia":"procedures (outro repositório)","resumo":"Grava as perguntas, decide prazo e duplicidade em sp_pergunta_resposta e devolve REGISTRADA, JA_RESPONDIDA, EXPIRADA, PRAZO_ENCERRADO, NAO_ENCONTRADA ou INVALIDA.","externo":true},{"id":"fila-respostas","nome":"Fila de respostas","camada":"servicos","tipo":"fila","tecnologia":"thread + estado no SQLite","resumo":"Trata a mensagem reservada fora da requisição; o webhook responde 200 logo depois de gravar no registro.","arquivos":["app.py","eventos.py"],"mudanca":"m-webhook-assincrono"},{"id":"tratador-pv","nome":"Tratador PV:","camada":"app","tipo":"modulo","tecnologia":"prefixo PV:","resumo":"Resposta aos botões da mensagem de programação de veículo, quando o bot passar a mandar botões com esse prefixo.","mudanca":"m-tratadores-fase2"},{"id":"tratador-vazio","nome":"Tratador VAZIO:","camada":"app","tipo":"modulo","tecnologia":"prefixo VAZIO:","resumo":"Resposta aos botões da mensagem de deslocamento vazio, quando o bot passar a mandar botões com esse prefixo.","mudanca":"m-tratadores-fase2"}],"conexoes":[{"de":"motorista","para":"meta-api","rotulo":"toque no botão ou texto","protocolo":"WhatsApp","sincrono":false,"volume":1,"bidirecional":true},{"de":"meta-api","para":"tunel","rotulo":"POST /webhook assinado","protocolo":"HTTPS","sincrono":true,"volume":2},{"de":"tunel","para":"webhook","rotulo":"só o caminho /webhook","protocolo":"HTTP local","sincrono":true,"volume":2},{"de":"webhook","para":"registro","rotulo":"status, reserva m:<wamid>, recusas","protocolo":"SQLite","sincrono":true,"volume":2},{"de":"webhook","para":"roteador","rotulo":"mensagem reservada","sincrono":true,"volume":1},{"de":"webhook","para":"laco-midia","rotulo":"enfileira mídia","protocolo":"queue","sincrono":false,"volume":1},{"de":"roteador","para":"tratador-pergunta","rotulo":"PERG: ou texto livre","sincrono":true,"volume":1},{"de":"tratador-pergunta","para":"acesso-erp","rotulo":"registrar_resposta","sincrono":true,"volume":1},{"de":"tratador-pergunta","para":"registro","rotulo":"pergunta do lembrete citado","protocolo":"SQLite","sincrono":true,"volume":1},{"de":"tratador-pergunta","para":"cliente-meta","rotulo":"texto de confirmação","sincrono":true,"volume":1},{"de":"cliente-meta","para":"meta-api","rotulo":"POST /messages · GET mídia e templates","protocolo":"HTTPS","sincrono":true,"volume":2},{"de":"acesso-erp","para":"sql-erp","rotulo":"EXEC das 4 procedures","protocolo":"ODBC","sincrono":true,"volume":1},{"de":"laco-envio","para":"acesso-erp","rotulo":"pendentes, enviada, abertas","sincrono":true,"volume":1},{"de":"laco-envio","para":"cliente-meta","rotulo":"pergunta e lembrete","sincrono":true,"volume":1},{"de":"laco-envio","para":"registro","rotulo":"pergunta enviada, lembrete, limpeza","protocolo":"SQLite","sincrono":true,"volume":1},{"de":"laco-envio","para":"pasta-midia","rotulo":"apaga mídia vencida","sincrono":false,"volume":1},{"de":"laco-midia","para":"cliente-meta","rotulo":"baixar_midia","sincrono":true,"volume":1},{"de":"laco-midia","para":"pasta-midia","rotulo":"grava .parcial e renomeia","sincrono":true,"volume":1},{"de":"laco-midia","para":"registro","rotulo":"midias_pendentes, baixada/falhou","protocolo":"SQLite","sincrono":true,"volume":1},{"de":"painel-servidor","para":"api-interna","rotulo":"eventos, conversas, templates","protocolo":"HTTP local + token","sincrono":true,"volume":1},{"de":"painel-operacional","para":"api-interna","rotulo":"conversas, chat, resposta manual","protocolo":"HTTP local + token","sincrono":true,"volume":1},{"de":"bots","para":"api-interna","rotulo":"POST /interno/envios","protocolo":"HTTP local + token","sincrono":false,"volume":2},{"de":"bots","para":"meta-api","rotulo":"envio direto pelo mesmo número","protocolo":"HTTPS","sincrono":true,"volume":2},{"de":"api-interna","para":"registro","rotulo":"lê eventos e conversas, grava envios","protocolo":"SQLite","sincrono":true,"volume":2},{"de":"api-interna","para":"acesso-erp","rotulo":"perguntas abertas, resposta manual","sincrono":true,"volume":1},{"de":"api-interna","para":"cliente-meta","rotulo":"chat em texto livre, templates","sincrono":true,"volume":1},{"de":"api-interna","para":"pasta-midia","rotulo":"serve o arquivo","sincrono":true,"volume":1},{"de":"config","para":"webhook","rotulo":"tokens, segredo, modos","sincrono":true,"volume":1},{"de":"webhook","para":"fila-respostas","rotulo":"mensagem reservada","sincrono":false,"volume":1,"mudanca":"m-webhook-assincrono"},{"de":"fila-respostas","para":"roteador","rotulo":"trata fora da requisição","sincrono":true,"volume":1,"mudanca":"m-webhook-assincrono"},{"de":"roteador","para":"tratador-pv","rotulo":"prefixo PV:","sincrono":true,"volume":1,"mudanca":"m-tratadores-fase2"},{"de":"roteador","para":"tratador-vazio","rotulo":"prefixo VAZIO:","sincrono":true,"volume":1,"mudanca":"m-tratadores-fase2"}],"fluxos":[{"id":"enviar-pergunta","nome":"Enviar a pergunta ao motorista","gatilho":"Laço de envio, a cada 20 s","passos":[{"de":"laco-envio","para":"acesso-erp","texto":"Pede as perguntas pendentes","rotulo":"perguntas_pendentes()"},{"de":"acesso-erp","para":"sql-erp","texto":"Executa sp_perguntas_pendentes","rotulo":"EXEC","tempo":"≤ 20 s (timeout)"},{"em":"laco-envio","texto":"Escolhe o template pela hora (1, 2 ou 3 h) e o telefone (de validação, por padrão)"},{"de":"laco-envio","para":"cliente-meta","texto":"Monta o template com botões PERG:<id>:SIM/NAO"},{"de":"cliente-meta","para":"meta-api","texto":"Envia a mensagem e recebe o wamid","rotulo":"POST /messages","tempo":"≤ 15 s (timeout)"},{"de":"meta-api","para":"motorista","texto":"Entrega a pergunta no celular"},{"de":"laco-envio","para":"registro","texto":"Guarda a pergunta enviada (base do lembrete)"},{"de":"laco-envio","para":"acesso-erp","texto":"Grava o resultado do envio no ERP","rotulo":"sp_pergunta_enviada"}],"observacao":"Se o ERP falhar depois do envio, a pergunta fica em _sem_registro (memória) e o registro é tentado a cada ciclo, sem reenviar."},{"id":"responder-pergunta","nome":"Motorista responde à pergunta","gatilho":"Motorista toca SIM ou NÃO (ou escreve)","passos":[{"de":"motorista","para":"meta-api","texto":"Toca no botão da pergunta"},{"de":"meta-api","para":"tunel","texto":"Chama o webhook com o evento assinado","rotulo":"POST /webhook"},{"de":"tunel","para":"webhook","texto":"Repassa só o caminho /webhook"},{"em":"webhook","texto":"Confere a assinatura HMAC-SHA256 do corpo"},{"de":"webhook","para":"registro","texto":"Reserva a mensagem pela chave m:<wamid>; repetida é ignorada","rotulo":"INSERT … ON CONFLICT"},{"de":"webhook","para":"roteador","texto":"Entrega ao roteador"},{"de":"roteador","para":"tratador-pergunta","texto":"Prefixo PERG: escolhe o tratador da pergunta"},{"de":"acesso-erp","para":"sql-erp","texto":"sp_pergunta_resposta confere prazo e duplicidade e devolve o RESULTADO","rotulo":"EXEC"},{"de":"cliente-meta","para":"meta-api","texto":"Envia a confirmação ao motorista; o webhook responde 200","rotulo":"POST /messages"}],"observacao":"Tudo isso acontece dentro da requisição do webhook: o 200 para a Meta só sai depois do ERP e da confirmação. Exceção na gravação devolve 500 e a Meta entrega de novo."},{"id":"lembrete","nome":"Lembrete perto do prazo","gatilho":"Dentro do laço de envio, no máximo a cada 60 s","passos":[{"de":"laco-envio","para":"registro","texto":"Busca perguntas de 2 h e 3 h enviadas sem lembrete"},{"em":"laco-envio","texto":"Filtra as que estão no horário (2 h: 30 min depois; 3 h: 5 min antes do fim)"},{"de":"laco-envio","para":"acesso-erp","texto":"Confere no ERP se ainda estão sem resposta","rotulo":"sp_perguntas_abertas"},{"de":"laco-envio","para":"registro","texto":"Marca o lembrete antes de chamar a Meta (sai uma vez só)"},{"de":"cliente-meta","para":"meta-api","texto":"Envia o lembrete com os mesmos botões","rotulo":"POST /messages"},{"de":"meta-api","para":"motorista","texto":"Entrega o lembrete"}]},{"id":"chat-painel","nome":"Equipe responde pela tela de conversa","gatilho":"Operador escreve no Painel do Operacional","passos":[{"de":"painel-operacional","para":"api-interna","texto":"Envia o texto com o token do Operacional","rotulo":"POST /interno/conversas/<id>/mensagens"},{"em":"api-interna","texto":"Confere origem local, token e rota liberada"},{"de":"api-interna","para":"registro","texto":"Lê a conversa e confere a janela de 24 h"},{"de":"api-interna","para":"cliente-meta","texto":"Envia o texto livre"},{"de":"cliente-meta","para":"meta-api","texto":"Mensagem sai pelo número oficial","rotulo":"POST /messages"},{"de":"api-interna","para":"registro","texto":"Registra o envio como tratador chat, com o usuário"}]},{"id":"midia","nome":"Áudio ou foto recebidos","gatilho":"Motorista manda mídia","passos":[{"de":"meta-api","para":"tunel","texto":"Webhook com o midia_id"},{"de":"tunel","para":"webhook","texto":"Repassa o evento"},{"de":"webhook","para":"registro","texto":"Grava a mensagem com midia_id e mime"},{"de":"webhook","para":"laco-midia","texto":"Enfileira o download e responde à Meta"},{"de":"cliente-meta","para":"meta-api","texto":"Busca a URL e baixa o arquivo (host da Meta, até 16 MB)","tempo":"≤ 60 s (timeout)"},{"de":"laco-midia","para":"pasta-midia","texto":"Grava .parcial e renomeia"},{"de":"painel-operacional","para":"api-interna","texto":"Toca o áudio pela API","rotulo":"GET /interno/midia/<id>"}]}],"gargalos":[{"id":"webhook-espera-erp-e-meta","titulo":"Webhook espera o ERP e a Meta antes de responder","severidade":"media","componentes":["webhook","tratador-pergunta","acesso-erp"],"conexoes":[{"de":"tratador-pergunta","para":"acesso-erp"},{"de":"tratador-pergunta","para":"cliente-meta"}],"sintoma":"Com o ERP lento, a resposta do motorista segura a requisição do webhook e uma das 4 threads do Waitress.","causa":"tratar_pergunta_prazo chama sp_pergunta_resposta (login até 10 s, consulta até 20 s) e envia a confirmação (até 15 s) dentro da requisição; GET /interno/midia também pode baixar da Meta (até 60 s) na hora.","impacto":"Pior caso ~45 s por resposta; com 4 threads ocupadas, status de entrega e telas dos painéis esperam na fila. A Meta pode reenviar (a deduplicação segura), mas a latência vai junto.","evidencia":["app.py:564","app.py:575","app.py:585","banco.py:17","banco.py:18","whatsapp.py:45","app.py:845","app.py:1190"],"sugestao":"Responder 200 logo depois de reservar a mensagem e tratar numa fila própria (como a mídia), reaproveitando os estados processando/erro do registro para nova tentativa.","esforco":"M"},{"id":"reenvio-apos-reinicio","titulo":"Pergunta enviada sem registro no ERP pode sair de novo após reinício","severidade":"baixa","componentes":["laco-envio","registro"],"sintoma":"Motorista recebe a mesma pergunta duas vezes.","causa":"Quando a Meta aceita o envio mas sp_pergunta_enviada falha, a pergunta fica só em _sem_registro (dicionário em memória). Se o serviço reinicia antes de gravar, sp_perguntas_pendentes devolve a pergunta e ela é enviada de novo; a tabela perguntas_enviadas do SQLite já tem o envio, mas não é consultada antes de enviar.","impacto":"Exige ERP instável e reinício na mesma janela; a resposta continua única (a procedure trata duplicidade).","evidencia":["app.py:180","app.py:188","app.py:198","eventos.py:303"],"sugestao":"Antes de enviar, pular a pergunta que já está em perguntas_enviadas e só tentar gravar o envio no ERP.","esforco":"P"},{"id":"conversas-recalcula","titulo":"Lista de conversas reagrega 30 dias a cada leitura","severidade":"baixa","componentes":["api-interna","registro"],"conexoes":[{"de":"api-interna","para":"registro"}],"sintoma":"Tela de conversas fica mais lenta conforme o registro cresce.","causa":"GET /interno/conversas roda INSERT OR IGNORE … SELECT DISTINCT sobre eventos e um GROUP BY com JOIN em toda a retenção a cada chamada.","impacto":"Hoje irrelevante (volume baixo); cresce com os status dos bots, que também passam pelo registro.","evidencia":["eventos.py:375","eventos.py:379","app.py:859"],"sugestao":"Atualizar a tabela conversas na gravação do evento (ou com cache curto, como valores()), não na leitura.","esforco":"P"}],"escala":{"resumo":"Volume baixo hoje (6 a 7 visitas por dia chegam a 3 h no cliente). O que limita não é CPU: é a latência do ERP e da Meta dentro do webhook, com 4 threads no Waitress e um processo só.","se_dobrar":["Dobrar as perguntas não pesa: o laço envia em sequência e ainda sobra quase todo o intervalo de 20 s.","Um novo tratador (PV:, VAZIO:) que também chame o ERP dentro do webhook multiplica o tempo de thread ocupada; é o momento de tirar o tratamento da requisição.","Mais bots no mesmo número aumentam os status de entrega (3 por mensagem: enviada, entregue, lida), todos gravados no SQLite; o registro de 30 dias e a lista de conversas crescem junto."]},"mudancas":[{"id":"m-tratadores-fase2","titulo":"Novos tratadores PV: e VAZIO:","status":"planejada","descricao":"Quando os bots de programação de veículo e de deslocamento passarem a mandar botões, cada um ganha um prefixo próprio e um tratador registrado no roteador (uma função + uma linha).","altera":["roteador","bots"],"ganho":"Respostas aos outros bots viram dado, sem tocar no tratador da pergunta.","risco":"Mais chamadas ao ERP dentro do webhook (ver gargalo).","esforco":"M"},{"id":"m-webhook-assincrono","titulo":"Webhook responde logo e trata em fila","status":"ideia","descricao":"O webhook só confere a assinatura, reserva a mensagem no registro e responde 200; uma thread trata as mensagens reservadas e repete as que ficaram em erro.","altera":["webhook","registro"],"remove_conexoes":[{"de":"webhook","para":"roteador"}],"ganho":"Webhook em milissegundos, independente do ERP; threads do Waitress livres para os painéis.","risco":"A nova tentativa deixa de ser da Meta (500) e passa a ser do serviço: precisa de limite de tentativas e alerta.","esforco":"M"}]},"metricas":{"gerado_em":"2026-12-08T11:50:47","projeto":"gateway-whatsapp","totais":{"arquivos":14,"linhas":3749,"por_linguagem":{"Python":3749}},"git":{"commits":2,"commits_90d":2,"primeiro_commit":"2026-12-02","ultimo_commit":{"hash":"1679666","data":"2026-12-07","mensagem":"Selo dos testes no README"}},"arvore":{"nome":".","caminho":"","linhas":3749,"filhos":[{"nome":"tests","caminho":"tests","linhas":1681,"filhos":[{"nome":"test_gateway.py","caminho":"tests/test_gateway.py","linhas":401},{"nome":"test_pergunta_curta_lembrete.py","caminho":"tests/test_pergunta_curta_lembrete.py","linhas":363},{"nome":"test_midia_conversas.py","caminho":"tests/test_midia_conversas.py","linhas":226},{"nome":"test_pergunta_hora.py","caminho":"tests/test_pergunta_hora.py","linhas":201},{"nome":"test_app.py","caminho":"tests/test_app.py","linhas":183},{"nome":"test_envios_bots.py","caminho":"tests/test_envios_bots.py","linhas":180},{"nome":"test_whatsapp.py","caminho":"tests/test_whatsapp.py","linhas":106},{"nome":"conftest.py","caminho":"tests/conftest.py","linhas":21}]},{"nome":"app.py","caminho":"app.py","linhas":1030},{"nome":"eventos.py","caminho":"eventos.py","linhas":458},{"nome":"whatsapp.py","caminho":"whatsapp.py","linhas":371},{"nome":"banco.py","caminho":"banco.py","linhas":81},{"nome":"configuracao.py","caminho":"configuracao.py","linhas":70},{"nome":"roteador.py","caminho":"roteador.py","linhas":58}]},"arquivos":[{"caminho":"app.py","linhas":1030,"linhas_total":1196,"linguagem":"Python","commits_90d":1},{"caminho":"eventos.py","linhas":458,"linhas_total":508,"linguagem":"Python","commits_90d":1},{"caminho":"tests/test_gateway.py","linhas":401,"linhas_total":510,"linguagem":"Python","commits_90d":1},{"caminho":"whatsapp.py","linhas":371,"linhas_total":429,"linguagem":"Python","commits_90d":1},{"caminho":"tests/test_pergunta_curta_lembrete.py","linhas":363,"linhas_total":459,"linguagem":"Python","commits_90d":1},{"caminho":"tests/test_midia_conversas.py","linhas":226,"linhas_total":288,"linguagem":"Python","commits_90d":1},{"caminho":"tests/test_pergunta_hora.py","linhas":201,"linhas_total":267,"linguagem":"Python","commits_90d":1},{"caminho":"tests/test_app.py","linhas":183,"linhas_total":246,"linguagem":"Python","commits_90d":1},{"caminho":"tests/test_envios_bots.py","linhas":180,"linhas_total":233,"linguagem":"Python","commits_90d":1},{"caminho":"tests/test_whatsapp.py","linhas":106,"linhas_total":138,"linguagem":"Python","commits_90d":1},{"caminho":"banco.py","linhas":81,"linhas_total":100,"linguagem":"Python","commits_90d":1},{"caminho":"configuracao.py","linhas":70,"linhas_total":84,"linguagem":"Python","commits_90d":1},{"caminho":"roteador.py","linhas":58,"linhas_total":71,"linguagem":"Python","commits_90d":1},{"caminho":"tests/conftest.py","linhas":21,"linhas_total":26,"linguagem":"Python","commits_90d":1}],"rotas":[{"arquivo":"app.py","linha":637,"metodos":"GET","caminho":"/webhook"},{"arquivo":"app.py","linha":646,"metodos":"POST","caminho":"/webhook"},{"arquivo":"app.py","linha":678,"metodos":"GET","caminho":"/saude"},{"arquivo":"app.py","linha":755,"metodos":"GET","caminho":"/interno/saude"},{"arquivo":"app.py","linha":778,"metodos":"GET","caminho":"/interno/eventos"},{"arquivo":"app.py","linha":840,"metodos":"GET","caminho":"/interno/midia/<int:id_evento>"},{"arquivo":"app.py","linha":856,"metodos":"GET","caminho":"/interno/conversas"},{"arquivo":"app.py","linha":868,"metodos":"GET","caminho":"/interno/conversas/<int:id_conversa>"},{"arquivo":"app.py","linha":881,"metodos":"POST","caminho":"/interno/conversas/<int:id_conversa>/mensagens"},{"arquivo":"app.py","linha":917,"metodos":"GET","caminho":"/interno/perguntas"},{"arquivo":"app.py","linha":927,"metodos":"POST","caminho":"/interno/perguntas/<int:id_pergunta>/resposta"},{"arquivo":"app.py","linha":986,"metodos":"GET","caminho":"/interno/templates"},{"arquivo":"app.py","linha":1072,"metodos":"POST","caminho":"/interno/envios"}]},"anterior":null,"novos_desde_anterior":[],"mapa_arquivos":{"tests/test_gateway.py":"testes","tests/test_pergunta_curta_lembrete.py":"testes","tests/test_midia_conversas.py":"testes","tests/test_pergunta_hora.py":"testes","tests/test_app.py":"testes","tests/test_envios_bots.py":"testes","tests/test_whatsapp.py":"testes","tests/conftest.py":"testes","app.py":"webhook","roteador.py":"roteador","whatsapp.py":"cliente-meta","configuracao.py":"config","banco.py":"acesso-erp","eventos.py":"registro"},"arquivos_por_componente":{"testes":[{"caminho":"tests/test_gateway.py","linhas":401,"commits_90d":1},{"caminho":"tests/test_pergunta_curta_lembrete.py","linhas":363,"commits_90d":1},{"caminho":"tests/test_midia_conversas.py","linhas":226,"commits_90d":1},{"caminho":"tests/test_pergunta_hora.py","linhas":201,"commits_90d":1},{"caminho":"tests/test_app.py","linhas":183,"commits_90d":1},{"caminho":"tests/test_envios_bots.py","linhas":180,"commits_90d":1},{"caminho":"tests/test_whatsapp.py","linhas":106,"commits_90d":1},{"caminho":"tests/conftest.py","linhas":21,"commits_90d":1}],"webhook":[{"caminho":"app.py","linhas":1030,"commits_90d":1}],"api-interna":[{"caminho":"app.py","linhas":1030,"commits_90d":1}],"roteador":[{"caminho":"roteador.py","linhas":58,"commits_90d":1}],"tratador-pergunta":[{"caminho":"app.py","linhas":1030,"commits_90d":1}],"cliente-meta":[{"caminho":"whatsapp.py","linhas":371,"commits_90d":1}],"config":[{"caminho":"configuracao.py","linhas":70,"commits_90d":1},{"caminho":".env.example","linhas":0,"commits_90d":0}],"laco-envio":[{"caminho":"app.py","linhas":1030,"commits_90d":1}],"laco-midia":[{"caminho":"app.py","linhas":1030,"commits_90d":1}],"acesso-erp":[{"caminho":"banco.py","linhas":81,"commits_90d":1}],"registro":[{"caminho":"eventos.py","linhas":458,"commits_90d":1}],"pasta-midia":[{"caminho":"app.py","linhas":1030,"commits_90d":1}],"fila-respostas":[{"caminho":"app.py","linhas":1030,"commits_90d":1},{"caminho":"eventos.py","linhas":458,"commits_90d":1}]},"cobertura":{"total":3749,"mapeadas":3749}}</script>
+<script>
+(() => {
+'use strict';
+/* ================= dados ================= */
+const DADOS = JSON.parse(document.getElementById('dados').textContent);
+const A = DADOS.arquitetura || {};
+const M = DADOS.metricas || null;
+const ANT = DADOS.anterior || null;
+const ARQ_COMP = DADOS.mapa_arquivos || {};          // caminho -> id do componente
+const COMP_ARQ = DADOS.arquivos_por_componente || {}; // id -> [{caminho, linhas, commits_90d}]
+const COB = DADOS.cobertura || null;
+const REDUZ = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const projeto = A.projeto || {};
+const resumo = A.resumo || {};
+const camadas = A.camadas || [];
+const comps = A.componentes || [];
+const C = Object.fromEntries(comps.map(c => [c.id, c]));
+const CAM = Object.fromEntries(camadas.map((c, i) => [c.id, { ...c, i }]));
+const cons = (A.conexoes || []).map((c, i) => ({ sincrono: true, volume: 1, ...c, id: 'e' + i }));
+const fluxos = A.fluxos || [];
+const gargalos = A.gargalos || [];
+const mudancas = A.mudancas || [];
+const MUD = Object.fromEntries(mudancas.map(m => [m.id, m]));
+const ESC = A.escala || {};
+
+const SEV = { alta: { rot: 'Alta', peso: 3 }, media: { rot: 'Média', peso: 2 }, baixa: { rot: 'Baixa', peso: 1 } };
+const STATUS = { ideia: ['Ideia', 'neutra'], planejada: ['Planejada', 'azul'], em_andamento: ['Em andamento', 'media'], pronta: ['Pronta', 'ok'] };
+const ESFORCO = { P: 'Esforço pequeno', M: 'Esforço médio', G: 'Esforço grande' };
+const FONTE = { medido: 'medido', estimado: '≈ estimado', codigo: 'do código' };
+const LING_COR = { Python: '#3572A5', JavaScript: '#e0b93b', TypeScript: '#3178c6', HTML: '#e34c26', CSS: '#663399', SQL: '#e38c00', PowerShell: '#2b5b8a', 'C#': '#178600', Vue: '#41b883', Shell: '#89e051', Batch: '#7a7f86', Java: '#b07219', Go: '#00ADD8', Kotlin: '#A97BFF', Dart: '#00B4AB', 'C++': '#f34b7d', C: '#555555' };
+
+/* ================= utilitários ================= */
+const $ = s => document.querySelector(s);
+const NS = 'http://www.w3.org/2000/svg';
+function h(tag, at = {}, ...f) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(at)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'style') e.style.cssText = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'html') e.innerHTML = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const x of f.flat(9)) if (x != null && x !== false) e.append(x.nodeType ? x : document.createTextNode(String(x)));
+  return e;
+}
+function s(tag, at = {}, ...f) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(at)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const x of f.flat(9)) if (x != null && x !== false) e.append(x.nodeType ? x : document.createTextNode(String(x)));
+  return e;
+}
+const fmt = n => n == null ? '—' : Number(n).toLocaleString('pt-BR');
+const fmtK = n => n >= 10000 ? (n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : fmt(n);
+const dataBR = iso => { if (!iso) return ''; const [y, m, d] = String(iso).slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const corCam = id => { const k = CAM[id]; if (!k) return 'var(--c4)'; return k.cor || `var(--c${k.i % 6})`; };
+const corComp = id => C[id] ? corCam(C[id].camada) : 'var(--line-2)';
+const plural = (n, um, varios) => `${fmt(n)} ${n === 1 ? um : varios}`;
+
+const ICONES = {
+  pessoa: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  equipe: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+  navegador: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>',
+  tela: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>',
+  celular: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+  servidor: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  proxy: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  modulo: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  api: '<path d="M8 3v4M16 3v4M6 7h12v4a6 6 0 0 1-12 0zM12 17v4"/>',
+  job: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  fila: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  banco: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  arquivo: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  planilha: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
+  email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  mensagem: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z"/>',
+  externo: '<path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 18z"/>',
+  ia: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/>',
+  config: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  cache: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  mapa: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  dispositivo: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/>',
+  generico: '<circle cx="12" cy="12" r="8"/>',
+};
+const UI = {
+  arquitetura: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="8.5" y="14" width="7" height="7" rx="1.5"/>',
+  fluxos: '<circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h7a3 3 0 0 1 0 6h-4a3 3 0 0 0 0 6h7"/>',
+  gargalos: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
+  escala: '<path d="M3 20h18M6 16v-4M10 16V8M14 16v-6M18 16V5"/>',
+  futuro: '<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 5v14"/>',
+  play: '<path d="M7 4v16l13-8z" fill="currentColor"/>',
+  pausa: '<rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor"/>',
+  ant: '<path d="M15 18l-6-6 6-6"/>', prox: '<path d="M9 18l6-6-6-6"/>', inicio: '<path d="M6 5v14M18 18l-7-6 7-6"/>',
+  sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  lua: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  auto: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
+  onda: '<path d="M2 12c2.5-4 5-4 7.5 0s5 4 7.5 0 3.5-3 5-2"/>',
+  voltar: '<path d="M15 18l-6-6 6-6"/>',
+  alerta: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
+  seta: '<path d="M7 17 17 7M9 7h8v8"/>',
+};
+const ico = (path, tam = 16, extra = '') => `<svg viewBox="0 0 24 24" width="${tam}" height="${tam}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${path}</svg>`;
+const icoEl = (path, tam) => { const d = h('span', { html: ico(path, tam) }); return d.firstChild; };
+
+const canvas = document.createElement('canvas').getContext('2d');
+function caber(txt, px, peso, max) {
+  canvas.font = `${peso} ${px}px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif`;
+  txt = String(txt || '');
+  if (canvas.measureText(txt).width <= max) return txt;
+  let t = txt;
+  while (t.length > 1 && canvas.measureText(t + '…').width > max) t = t.slice(0, -1);
+  return t.trimEnd() + '…';
+}
+
+/* ================= estado ================= */
+const st = {
+  lente: 'arquitetura', sel: null, hover: null, foco: null,
+  fluxo: null, passo: -1, tocando: false, timer: null, raf: null,
+  mud: new Set(mudancas.map(m => m.id)), futuro: 'depois',
+  anim: !REDUZ, vb: null, gAberto: null,
+  tmRaiz: M ? M.arvore : null, tmModo: 'componente',
+};
+
+/* ================= layout do mapa ================= */
+const NW = 196, NH = 62, GX = 30, PADX = 36, TOPO = 46, BASE = 26, GROW = 26, MAXL = 6;
+let LAY = {}, BANDAS = [];
+function calcularLayout() {
+  const atual = comps.filter(c => !c.mudanca), fut = comps.filter(c => c.mudanca);
+  const porCam = camadas.map(k => ({ k, at: atual.filter(c => c.camada === k.id), fu: fut.filter(c => c.camada === k.id) }));
+  const ordem = {};
+  porCam.forEach(b => b.at.forEach((c, i) => ordem[c.id] = (i + .5) / b.at.length));
+  const viz = {};
+  cons.forEach(e => { (viz[e.de] = viz[e.de] || []).push(e.para); (viz[e.para] = viz[e.para] || []).push(e.de); });
+  if (A.layout !== 'manual') {
+    for (let it = 0; it < 6; it++) {
+      const seq = it % 2 ? [...porCam].reverse() : porCam;
+      seq.forEach(b => {
+        const bc = c => {
+          const v = (viz[c.id] || []).filter(o => C[o] && !C[o].mudanca && C[o].camada !== c.camada && ordem[o] != null).map(o => ordem[o]);
+          return v.length ? v.reduce((a, x) => a + x, 0) / v.length : ordem[c.id];
+        };
+        const m = new Map(b.at.map((c, i) => [c.id, bc(c) + i * 1e-4]));
+        b.at.sort((x, y) => m.get(x.id) - m.get(y.id));
+        b.at.forEach((c, i) => ordem[c.id] = (i + .5) / b.at.length);
+      });
+    }
+  }
+  const linhas = b => { const r = []; for (let i = 0; i < b.at.length; i += MAXL) r.push(b.at.slice(i, i + MAXL)); if (!r.length) r.push([]); return r; };
+  let Wp = 3 * NW + 2 * GX;
+  porCam.forEach(b => linhas(b).forEach(r => Wp = Math.max(Wp, r.length * NW + (r.length - 1) * GX)));
+  LAY = {}; BANDAS = [];
+  let y = 0;
+  porCam.forEach((b, bi) => {
+    if (!b.at.length && !b.fu.length) return;
+    const rows = linhas(b), y0 = y;
+    let yy = y + TOPO;
+    rows.forEach((r, ri) => {
+      const w = r.length ? r.length * NW + (r.length - 1) * GX : 0;
+      let x = PADX + (Wp - w) / 2;
+      r.forEach((c, oi) => { LAY[c.id] = { x, y: yy, b: bi, r: ri, o: oi }; x += NW + GX; });
+      if (ri === rows.length - 1 && b.fu.length) {
+        if (!r.length) x = PADX + (Wp - (b.fu.length * NW + (b.fu.length - 1) * GX)) / 2;
+        b.fu.forEach((c, oi) => { LAY[c.id] = { x, y: yy, b: bi, r: ri, o: r.length + oi, fut: true }; x += NW + GX; });
+      }
+      yy += NH + GROW;
+    });
+    const alt = yy - GROW - y + BASE;
+    BANDAS.push({ k: b.k, i: bi, y: y0, h: alt, atual: b.at.length > 0 });
+    y += alt;
+  });
+  for (const p of Object.values(LAY)) { p.cx = p.x + NW / 2; p.cy = p.y + NH / 2; }
+}
+
+/* ================= o que aparece em cada lente ================= */
+function futuroAplicado() { return st.lente === 'futuro' && st.futuro === 'depois'; }
+function cenario() {
+  const fa = futuroAplicado();
+  const novos = new Set(), altera = new Set(), remove = new Set(), removeE = new Set();
+  if (fa) for (const id of st.mud) {
+    const m = MUD[id]; if (!m) continue;
+    comps.filter(c => c.mudanca === id).forEach(c => novos.add(c.id));
+    (m.altera || []).forEach(x => altera.add(x));
+    (m.remove || []).forEach(x => remove.add(x));
+    (m.remove_conexoes || []).forEach(x => removeE.add(x.de + '>' + x.para));
+  }
+  const nos = comps.filter(c => !c.mudanca || novos.has(c.id));
+  const visN = new Set(nos.map(c => c.id));
+  const arestas = cons.filter(e => visN.has(e.de) && visN.has(e.para) && (!e.mudanca || (fa && st.mud.has(e.mudanca))));
+  return { fa, novos, altera, remove, removeE, nos, arestas, visN };
+}
+function sevPorComp() {
+  const m = {};
+  gargalos.forEach(g => (g.componentes || []).forEach(id => { if (!m[id] || SEV[g.severidade]?.peso > SEV[m[id]]?.peso) m[id] = g.severidade; }));
+  return m;
+}
+function arestaEmGargalo(e) {
+  return gargalos.some(g => (g.conexoes || []).some(x => (x.de === e.de && x.para === e.para) || (x.de === e.para && x.para === e.de)));
+}
+
+/* ================= desenho do mapa ================= */
+let PORTA = {};
+function lado(a, b) {
+  const A_ = LAY[a], B_ = LAY[b];
+  if (A_.b !== B_.b) return A_.b < B_.b ? 'desce' : 'sobe';
+  if (A_.r !== B_.r) return A_.r < B_.r ? 'desce' : 'sobe';
+  return Math.abs(A_.o - B_.o) === 1 ? 'vizinho' : 'arco';
+}
+function calcularPortas(arestas) {
+  PORTA = {};
+  const slots = {};
+  const add = (no, face, e, ponta, outroX) => { const k = no + '|' + face; (slots[k] = slots[k] || []).push({ e, ponta, outroX }); };
+  arestas.forEach(e => {
+    const t = lado(e.de, e.para), a = LAY[e.de], b = LAY[e.para];
+    if (t === 'desce') { add(e.de, 'b', e, 'de', b.cx); add(e.para, 't', e, 'para', a.cx); }
+    else if (t === 'sobe') { add(e.de, 't', e, 'de', b.cx); add(e.para, 'b', e, 'para', a.cx); }
+    else if (t === 'arco') { add(e.de, 't', e, 'de', b.cx); add(e.para, 't', e, 'para', a.cx); }
+  });
+  for (const lista of Object.values(slots)) {
+    lista.sort((p, q) => p.outroX - q.outroX);
+    const n = lista.length, util = NW - 48;
+    lista.forEach((p, i) => PORTA[p.e.id + p.ponta] = n === 1 ? 0 : -util / 2 + util * i / (n - 1));
+  }
+}
+function geom(de, para, eid) {
+  const a = LAY[de], b = LAY[para], t = lado(de, para);
+  const oa = eid ? (PORTA[eid + 'de'] || 0) : 0, ob = eid ? (PORTA[eid + 'para'] || 0) : 0;
+  if (t === 'desce') {
+    const x1 = a.cx + oa, y1 = a.y + NH, x2 = b.cx + ob, y2 = b.y, dy = Math.max(26, (y2 - y1) * .5);
+    return `M${x1},${y1} C${x1},${y1 + dy} ${x2},${y2 - dy} ${x2},${y2}`;
+  }
+  if (t === 'sobe') {
+    const x1 = a.cx + oa, y1 = a.y, x2 = b.cx + ob, y2 = b.y + NH, dy = Math.max(26, (y1 - y2) * .5);
+    return `M${x1},${y1} C${x1},${y1 - dy} ${x2},${y2 + dy} ${x2},${y2}`;
+  }
+  if (t === 'vizinho') {
+    const dir = b.x > a.x ? 1 : -1, dy = dir > 0 ? -8 : 8;
+    const x1 = dir > 0 ? a.x + NW : a.x, x2 = dir > 0 ? b.x : b.x + NW;
+    return `M${x1},${a.cy + dy} L${x2},${b.cy + dy}`;
+  }
+  const x1 = a.cx + oa, x2 = b.cx + ob, lift = 26 + Math.abs(x2 - x1) * .12;
+  return `M${x1},${a.y} C${x1},${a.y - lift} ${x2},${b.y - lift} ${x2},${b.y}`;
+}
+
+function renderMapa() {
+  const svg = $('#svg');
+  svg.replaceChildren();
+  const cen = cenario();
+  st.cen = cen;
+  const sev = st.lente === 'gargalos' ? sevPorComp() : {};
+  calcularPortas(cen.arestas);
+
+  const defs = s('defs');
+  ['base', 'hi', 'garg', 'nova', 'sai'].forEach(k => {
+    const cor = { base: 'var(--line-2)', hi: 'var(--accent)', garg: 'var(--crit)', nova: 'var(--ok)', sai: 'var(--crit)' }[k];
+    defs.append(s('marker', { id: 'seta-' + k, viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' },
+      s('path', { d: 'M1,1.5 L9,5 L1,8.5 z', style: `fill:${cor}` })));
+  });
+  svg.append(defs);
+
+  // bandas (camadas)
+  const vis = BANDAS.filter(b => b.atual || cen.fa);
+  const xs = cen.nos.map(c => LAY[c.id].x);
+  const minX = Math.min(PADX, ...xs) - 10, maxX = Math.max(...cen.nos.map(c => LAY[c.id].x + NW), PADX + 3 * NW) + 10;
+  const gB = s('g', { class: 'bandas' });
+  vis.forEach((b, i) => {
+    gB.append(s('rect', { x: -4000, y: b.y, width: 12000, height: b.h, style: `fill:${i % 2 ? 'var(--band-b)' : 'var(--band-a)'}` }));
+    gB.append(s('rect', { x: minX - 20, y: b.y + 14, width: 3, height: 14, rx: 1.5, style: `fill:${corCam(b.k.id)}` }));
+    gB.append(s('text', { x: minX - 10, y: b.y + 25, class: 'banda-rot' }, b.k.nome));
+    if (b.k.descricao) {
+      canvas.font = '650 10.5px Segoe UI'; const w = canvas.measureText(b.k.nome.toUpperCase()).width * 1.08;
+      gB.append(s('text', { x: minX - 10 + w + 12, y: b.y + 25, class: 'banda-desc' }, b.k.descricao));
+    }
+  });
+  svg.append(gB);
+
+  // arestas
+  const gA = s('g', { class: 'arestas' }), gP = s('g', { class: 'particulas' }), gT = s('g', { class: 'toques' });
+  const animar = st.anim && st.lente !== 'fluxos';
+  cen.arestas.forEach(e => {
+    const d = geom(e.de, e.para, e.id);
+    const garg = st.lente === 'gargalos' && arestaEmGargalo(e);
+    const nova = cen.fa && e.mudanca;
+    const sai = cen.fa && (cen.removeE.has(e.de + '>' + e.para) || cen.remove.has(e.de) || cen.remove.has(e.para));
+    const k = garg ? 'garg' : nova ? 'nova' : sai ? 'sai' : 'base';
+    const larg = { 1: 1.4, 2: 2.1, 3: 3 }[e.volume] || 1.4;
+    const p = s('path', { id: 'a-' + e.id, d, class: `ar ${e.sincrono === false ? 'assinc' : ''} ${garg ? 'garg' : ''} ${nova ? 'nova' : ''} ${sai ? 'sai' : ''}`, 'stroke-width': garg ? larg + 1 : larg, 'marker-end': `url(#seta-${k})`, 'data-e': e.id });
+    if (e.bidirecional) p.setAttribute('marker-start', `url(#seta-${k})`);
+    gA.append(p);
+    const toque = s('path', { d, class: 'ar-toque', 'data-e': e.id });
+    toque.addEventListener('mousemove', ev => dica(ev, `<b>${esc(C[e.de].nome)} → ${esc(C[e.para].nome)}</b>${e.rotulo ? esc(e.rotulo) : ''}${e.protocolo ? `<small>${esc(e.protocolo)}${e.sincrono === false ? ' · assíncrono' : ''}</small>` : ''}`));
+    toque.addEventListener('mouseleave', semDica);
+    gT.append(toque);
+    // partículas: tráfego
+    const mostra = animar && !sai && (st.lente !== 'gargalos' || garg);
+    if (mostra) {
+      const g = s('g', { class: `part ${garg ? 'garg' : nova ? 'nova' : ''}`, 'data-e': e.id });
+      const n = garg ? 6 : (e.volume || 1);
+      const len = Math.max(60, estimarComprimento(d));
+      const dur = (len / 75) * (garg ? 3.4 : 1);
+      for (let i = 0; i < n; i++) {
+        const ini = garg ? -(i * .28) : -(dur * i / n);
+        const c = s('circle', { r: garg ? 2.8 : 2.4 + (e.volume || 1) * .25 });
+        const am = s('animateMotion', { dur: dur.toFixed(2) + 's', repeatCount: 'indefinite', begin: ini.toFixed(2) + 's', ...(e.sentido === 'volta' ? { keyPoints: '1;0', keyTimes: '0;1', calcMode: 'linear' } : {}) });
+        am.append(s('mpath', { href: '#a-' + e.id }));
+        c.append(am); g.append(c);
+      }
+      gP.append(g);
+    }
+  });
+  svg.append(gA, gP, gT);
+
+  // nós
+  const gN = s('g', { class: 'nos' });
+  cen.nos.forEach(c => gN.append(desenharNo(c, cen, sev)));
+  svg.append(gN, s('g', { id: 'sobre' }));
+
+  svg.classList.toggle('modo-fluxo', st.lente === 'fluxos' && !!st.fluxo);
+  if (!st.vb) ajustar(); else aplicarVB();
+  aplicarFoco();
+  if (st.lente === 'fluxos' && st.fluxo) desenharPasso(false);
+}
+function estimarComprimento(d) {
+  const n = d.match(/-?[\d.]+/g).map(Number);
+  let L = 0; for (let i = 2; i < n.length; i += 2) L += Math.hypot(n[i] - n[i - 2], n[i + 1] - n[i - 1]);
+  return L;
+}
+
+function desenharNo(c, cen, sev) {
+  const p = LAY[c.id], cor = corCam(c.camada);
+  const cls = ['no'];
+  if (c.externo) cls.push('ext');
+  if (st.sel === c.id) cls.push('sel');
+  if (sev[c.id]) cls.push('sev-' + sev[c.id]);
+  if (cen.novos.has(c.id)) cls.push('novo', 'entra');
+  if (cen.altera.has(c.id)) cls.push('altera');
+  if (cen.remove.has(c.id)) cls.push('remove');
+  if (st.lente === 'escala' && c.ponto_unico_falha) cls.push('spof');
+  const g = s('g', { class: cls.join(' '), transform: `translate(${p.x},${p.y})`, style: `--t:translate(${p.x}px,${p.y}px)`, 'data-id': c.id, tabindex: 0, role: 'button', 'aria-label': `${c.nome}. ${c.resumo || ''}` });
+  g.append(s('rect', { class: 'anel', x: -4, y: -4, width: NW + 8, height: NH + 8, rx: 13 }));
+  if (cls.includes('spof')) g.append(s('rect', { class: 'moldura', x: -6, y: -6, width: NW + 12, height: NH + 12, rx: 14 }));
+  g.append(s('rect', { class: 'sombra', x: 0, y: 2, width: NW, height: NH, rx: 10 }));
+  g.append(s('rect', { class: 'fundo', width: NW, height: NH, rx: 10 }));
+  g.append(s('rect', { x: 12, y: (NH - 34) / 2, width: 34, height: 34, rx: 9, style: `fill:color-mix(in srgb, ${cor} 14%, transparent)` }));
+  const ic = s('g', { transform: `translate(${12 + 7},${(NH - 34) / 2 + 7}) scale(.8333)`, fill: 'none', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', style: `stroke:${cor}` });
+  ic.innerHTML = ICONES[c.tipo] || ICONES.generico;
+  g.append(ic);
+  let maxNome = NW - 58 - 12;
+  let tag = null;
+  if (cen.novos.has(c.id)) tag = ['NOVO', 'var(--ok)'];
+  else if (cen.remove.has(c.id)) tag = ['SAI', 'var(--crit)'];
+  else if (cen.altera.has(c.id)) tag = ['MUDA', 'var(--warn)'];
+  else if (cls.includes('spof')) tag = ['ÚNICO', 'var(--crit)'];
+  if (tag) {
+    const w = tag[0].length * 7 + 10;
+    g.append(s('rect', { x: NW - w - 8, y: 8, width: w, height: 15, rx: 4, style: `fill:color-mix(in srgb, ${tag[1]} 16%, var(--surface))` }));
+    g.append(s('text', { x: NW - w / 2 - 8, y: 19, 'text-anchor': 'middle', class: 'tag', style: `fill:${tag[1]}` }, tag[0]));
+  }
+  const temBarra = st.lente === 'escala' && c.escala && c.escala.uso != null;
+  g.append(s('text', { x: 58, y: temBarra ? 24 : 28, class: 'nome' }, caber(c.nome, 13, 600, tag ? maxNome - 40 : maxNome)));
+  g.append(s('text', { x: 58, y: temBarra ? 39 : 45, class: 'sub' }, caber(c.tecnologia || rotTipo(c), 11.5, 400, maxNome)));
+  if (temBarra) {
+    const u = Math.max(0, Math.min(1, c.escala.uso)), wb = NW - 58 - 14;
+    g.append(s('rect', { x: 58, y: 46, width: wb, height: 5, rx: 2.5, style: 'fill:var(--surface-3)' }));
+    g.append(s('rect', { x: 58, y: 46, width: Math.max(3, wb * u), height: 5, rx: 2.5, style: `fill:${corUso(u)}` }));
+  }
+  if (st.lente === 'gargalos' && sev[c.id]) {
+    const corS = sev[c.id] === 'alta' ? 'var(--crit)' : sev[c.id] === 'media' ? 'var(--warn)' : 'var(--ink-3)';
+    if (sev[c.id] === 'alta' && st.anim) g.append(s('circle', { class: 'pulso', cx: NW - 13, cy: 13, r: 5 }));
+    g.append(s('circle', { cx: NW - 13, cy: 13, r: 5, style: `fill:${corS}` }));
+  }
+  if (DADOS.novos_desde_anterior && DADOS.novos_desde_anterior.includes(c.id) && st.lente === 'arquitetura') {
+    g.append(s('circle', { cx: NW - 10, cy: NH - 10, r: 3.5, style: 'fill:var(--accent)' }));
+  }
+  g.addEventListener('mouseenter', () => { st.hover = c.id; aplicarFoco(); });
+  g.addEventListener('mouseleave', () => { st.hover = null; aplicarFoco(); });
+  g.addEventListener('click', ev => { ev.stopPropagation(); selecionar(c.id); });
+  g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selecionar(c.id); } });
+  return g;
+}
+const corUso = u => u >= .85 ? 'var(--crit)' : u >= .6 ? 'var(--warn)' : 'var(--ok)';
+const TIPOS = { pessoa: 'Pessoa', equipe: 'Equipe', navegador: 'Navegador', tela: 'Tela', celular: 'App celular', servidor: 'Servidor', proxy: 'Proxy / entrada', modulo: 'Módulo', api: 'API', job: 'Rotina agendada', fila: 'Fila', banco: 'Banco de dados', arquivo: 'Arquivos', planilha: 'Planilha', email: 'E-mail', mensagem: 'Mensageria', externo: 'Serviço externo', ia: 'IA', config: 'Configuração', cache: 'Cache', mapa: 'Mapa', dispositivo: 'Dispositivo' };
+const rotTipo = c => TIPOS[c.tipo] || 'Componente';
+const esc = t => String(t ?? '').replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+
+/* ================= foco (hover/seleção) ================= */
+function vizinhos(id) {
+  const n = new Set([id]), a = new Set();
+  (st.cen?.arestas || []).forEach(e => { if (e.de === id || e.para === id) { n.add(e.de); n.add(e.para); a.add(e.id); } });
+  return { n, a };
+}
+function aplicarFoco() {
+  const svg = $('#svg');
+  if (st.lente === 'fluxos' && st.fluxo) { svg.classList.remove('focando'); return; }
+  let alvo = null;
+  if (st.foco) alvo = st.foco;
+  else if (st.hover || st.sel) alvo = vizinhos(st.hover || st.sel);
+  svg.classList.toggle('focando', !!alvo);
+  svg.querySelectorAll('.no').forEach(g => g.classList.toggle('hi', !!alvo && alvo.n.has(g.dataset.id)));
+  svg.querySelectorAll('.ar,.part').forEach(p => {
+    const on = !!alvo && alvo.a.has(p.dataset.e);
+    p.classList.toggle('hi', on);
+    if (p.tagName === 'path' && !p.classList.contains('garg') && !p.classList.contains('nova') && !p.classList.contains('sai'))
+      p.setAttribute('marker-end', on ? 'url(#seta-hi)' : 'url(#seta-base)');
+  });
+}
+function focarConjunto(ids) {
+  if (!ids) { st.foco = null; aplicarFoco(); return; }
+  const n = new Set(ids), a = new Set();
+  (st.cen?.arestas || []).forEach(e => { if (n.has(e.de) && n.has(e.para)) a.add(e.id); });
+  st.foco = { n, a }; aplicarFoco();
+}
+
+/* ================= zoom e arrasto ================= */
+function limites() {
+  const nos = (st.cen?.nos || comps.filter(c => !c.mudanca)).map(c => LAY[c.id]).filter(Boolean);
+  const bandas = BANDAS.filter(b => b.atual || futuroAplicado());
+  const x0 = Math.min(...nos.map(p => p.x)) - 60, x1 = Math.max(...nos.map(p => p.x + NW)) + 40;
+  const y0 = Math.min(...bandas.map(b => b.y)), y1 = Math.max(...bandas.map(b => b.y + b.h));
+  return { x: Math.min(x0, PADX - 60), y: y0 - 6, w: Math.max(x1, PADX + 3 * NW + 40) - Math.min(x0, PADX - 60), h: y1 - y0 + 56 }; // folga embaixo para a legenda
+}
+function ajustar() {
+  const v = limites(), r = $('#svg').getBoundingClientRect(), MAXZ = 1.1;
+  if (r.width && Math.max(v.w / r.width, v.h / r.height) < 1 / MAXZ) { const w = r.width / MAXZ, hh = r.height / MAXZ; v.x -= (w - v.w) / 2; v.y -= (hh - v.h) / 2; v.w = w; v.h = hh; }
+  st.vb = v; aplicarVB();
+}
+function aplicarVB() { const v = st.vb; $('#svg').setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`); }
+function escalaTela() { const r = $('#svg').getBoundingClientRect(); return Math.max(st.vb.w / r.width, st.vb.h / r.height); }
+function zoom(f, cx, cy) {
+  const v = st.vb, r = $('#svg').getBoundingClientRect(), k = escalaTela();
+  const px = cx == null ? v.x + v.w / 2 : v.x + (v.w - r.width * k) / 2 + (cx - r.left) * k;
+  const py = cy == null ? v.y + v.h / 2 : v.y + (v.h - r.height * k) / 2 + (cy - r.top) * k;
+  const nw = Math.min(6000, Math.max(220, v.w * f)), ff = nw / v.w;
+  st.vb = { x: px - (px - v.x) * ff, y: py - (py - v.y) * ff, w: v.w * ff, h: v.h * ff };
+  aplicarVB();
+}
+(function arrasto() {
+  const m = $('#mapa'); let ini = null;
+  m.addEventListener('pointerdown', e => { if (e.target.closest('.no') || e.button !== 0) return; ini = { x: e.clientX, y: e.clientY, vb: { ...st.vb }, k: escalaTela(), moveu: false }; m.setPointerCapture(e.pointerId); m.classList.add('arrastando'); });
+  m.addEventListener('pointermove', e => { if (!ini) return; const dx = e.clientX - ini.x, dy = e.clientY - ini.y; if (Math.abs(dx) + Math.abs(dy) > 3) ini.moveu = true; st.vb = { ...ini.vb, x: ini.vb.x - dx * ini.k, y: ini.vb.y - dy * ini.k }; aplicarVB(); });
+  const fim = e => { if (!ini) return; const moveu = ini.moveu; ini = null; m.classList.remove('arrastando'); if (!moveu && !e.target.closest('.no') && st.sel) selecionar(null); };
+  m.addEventListener('pointerup', fim); m.addEventListener('pointercancel', () => { ini = null; m.classList.remove('arrastando'); });
+  m.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoom(e.deltaY > 0 ? 1.12 : 1 / 1.12, e.clientX, e.clientY); }, { passive: false });
+  $('#z-mais').onclick = () => zoom(1 / 1.25); $('#z-menos').onclick = () => zoom(1.25); $('#z-ajustar').onclick = ajustar;
+})();
+
+/* ================= dica flutuante ================= */
+function dica(ev, html) { const t = $('#tip'); t.innerHTML = html; t.classList.add('on'); const w = t.offsetWidth, hh = t.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14; if (x + w > innerWidth - 8) x = ev.clientX - w - 14; if (y + hh > innerHeight - 8) y = ev.clientY - hh - 14; t.style.left = x + 'px'; t.style.top = y + 'px'; }
+function semDica() { $('#tip').classList.remove('on'); }
+
+/* ================= topo, KPIs, lentes ================= */
+function renderTopo() {
+  $('#t-nome').textContent = projeto.nome || 'Projeto';
+  $('#t-frase').textContent = resumo.frase || projeto.descricao || '';
+  const meta = $('#t-meta'); meta.replaceChildren();
+  const g = M && M.git;
+  const itens = [];
+  if (A.gerado_em) itens.push(h('span', {}, 'Análise de ', h('b', {}, dataBR(A.gerado_em))));
+  if (g && g.ultimo_commit) itens.push(h('span', { title: g.ultimo_commit.mensagem }, 'commit ', h('code', {}, g.ultimo_commit.hash), ` (${dataBR(g.ultimo_commit.data)})`));
+  if (g) itens.push(h('span', {}, `${fmt(g.commits_90d)} commits em 90 dias`));
+  itens.forEach((x, i) => { if (i) meta.append(h('i', { class: 'sep' })); meta.append(x); });
+  const bt = h('button', { class: 'btn-icone', id: 'b-tema', title: 'Tema: automático / claro / escuro', onclick: trocarTema });
+  meta.append(bt); pintarBotaoTema();
+  const stack = $('#t-stack'); stack.replaceChildren();
+  (projeto.stack || []).forEach(x => stack.append(h('span', { class: 'chip' }, x)));
+  (projeto.portas || []).forEach(p => stack.append(h('span', { class: 'chip', title: p.uso || '' }, 'porta ', h('b', { class: 'num' }, p.porta), p.uso ? ` · ${p.uso}` : '')));
+  (projeto.entrypoints || []).forEach(p => stack.append(h('span', { class: 'chip' }, h('code', {}, p.arquivo || p), p.uso ? ` · ${p.uso}` : '')));
+}
+function renderKpis() {
+  const k = $('#kpis'); k.replaceChildren();
+  const atuais = comps.filter(c => !c.mudanca);
+  const ext = atuais.filter(c => c.externo);
+  const altas = gargalos.filter(g => g.severidade === 'alta').length;
+  const emAnd = mudancas.filter(m => m.status === 'em_andamento').length;
+  const ling = M ? Object.entries(M.totais.por_linguagem) : [];
+  const cards = [
+    { rot: 'Componentes', val: atuais.length, dica: `em ${plural(new Set(atuais.map(c => c.camada)).size, 'camada', 'camadas')} · ${plural(cons.filter(e => !e.mudanca).length, 'ligação', 'ligações')}`, ir: 'arquitetura' },
+    { rot: 'Linhas de código', val: M ? fmtK(M.totais.linhas) : '—', dica: M ? `${fmt(M.totais.arquivos)} arquivos${ling[0] ? ` · ${ling[0][0]} ${pct(ling[0][1], M.totais.linhas)}%` : ''}` : 'métricas não coletadas', ir: 'estrutura' },
+    { rot: 'Integrações externas', val: ext.length, dica: ext.slice(0, 3).map(c => c.nome).join(', ') || 'nenhuma', ir: 'arquitetura', foco: ext.map(c => c.id) },
+    { rot: 'Gargalos', val: gargalos.length, dica: gargalos.length ? `${altas} de alta prioridade` : 'nenhum mapeado', ir: 'gargalos', alerta: altas > 0 },
+    { rot: 'Mudanças planejadas', val: mudancas.length, dica: mudancas.length ? (emAnd ? `${emAnd} em andamento` : 'nenhuma em andamento') : 'nenhuma registrada', ir: 'futuro' },
+  ];
+  cards.forEach(c => {
+    const b = h('button', { class: 'kpi' + (c.alerta ? ' alerta' : ''), onclick: () => { if (c.ir === 'estrutura') $('#estrutura').scrollIntoView({ behavior: 'smooth' }); else trocarLente(c.ir); } },
+      h('span', { class: 'rot' }, c.rot), h('div', { class: 'val num' }, c.val), h('div', { class: 'dica' }, c.dica), h('span', { class: 'seta', html: ico(UI.seta, 14) }));
+    if (c.foco) { b.addEventListener('mouseenter', () => focarConjunto(c.foco)); b.addEventListener('mouseleave', () => focarConjunto(null)); }
+    k.append(b);
+  });
+}
+const LENTES = [
+  { id: 'arquitetura', rot: 'Arquitetura' },
+  { id: 'fluxos', rot: 'Fluxos', n: () => fluxos.length },
+  { id: 'gargalos', rot: 'Gargalos', n: () => gargalos.length, crit: () => gargalos.some(g => g.severidade === 'alta') },
+  { id: 'escala', rot: 'Escala' },
+  { id: 'futuro', rot: 'Futuro', n: () => mudancas.length },
+];
+function renderLentes() {
+  const l = $('#lentes'); l.replaceChildren();
+  LENTES.forEach((x, i) => {
+    const n = x.n ? x.n() : null;
+    l.append(h('button', { class: 'lente', role: 'tab', 'aria-selected': st.lente === x.id ? 'true' : 'false', title: `${x.rot} (tecla ${i + 1})`, onclick: () => trocarLente(x.id) },
+      icoEl(UI[x.id], 15), h('span', { class: 'rot-l' }, x.rot), n ? h('span', { class: 'qt' + (x.crit && x.crit() ? ' crit' : '') }, n) : null));
+  });
+}
+function trocarLente(id) {
+  if (st.lente === id && !st.sel) return;
+  pararFluxo();
+  st.lente = id; st.sel = null; st.foco = null; st.gAberto = null;
+  if (id !== 'fluxos') st.fluxo = null;
+  st.vb = null;
+  renderLentes(); renderMapa(); renderLegenda(); renderLateral(); salvarHash();
+}
+
+/* ================= legenda ================= */
+function renderLegenda() {
+  const L = $('#legenda'); L.replaceChildren();
+  const it = (cor, txt, cls = '') => h('span', {}, h('i', { class: cls, style: cor ? `background:${cor}` : '' }), txt);
+  if (st.lente === 'arquitetura' || st.lente === 'fluxos') {
+    camadas.filter(k => comps.some(c => c.camada === k.id && !c.mudanca)).forEach(k => L.append(it(corCam(k.id), k.nome)));
+    L.append(it(null, 'síncrono', 'linha'), it(null, 'assíncrono', 'linha trac'));
+    if (comps.some(c => c.externo)) L.append(h('span', {}, h('i', { style: 'border:1.5px dashed var(--ink-3);background:transparent' }), 'externo'));
+  } else if (st.lente === 'gargalos') {
+    L.append(it('var(--crit)', 'alta'), it('var(--warn)', 'média'), it('var(--ink-3)', 'baixa'), h('span', {}, 'partículas lentas = ligação congestionada'));
+  } else if (st.lente === 'escala') {
+    L.append(it('var(--ok)', 'folga'), it('var(--warn)', '60–85% do limite'), it('var(--crit)', 'acima de 85%'), h('span', {}, h('i', { style: 'border:1.5px dashed var(--crit);background:transparent' }), 'ponto único de falha'));
+  } else if (st.lente === 'futuro') {
+    L.append(it('var(--ok)', 'entra'), it('var(--warn)', 'muda'), it('var(--crit)', 'sai'));
+  }
+}
+
+/* ================= painel lateral ================= */
+function renderLateral() {
+  const L = h('div', { class: 'lat-in' }); $('#lateral').replaceChildren(L);
+  if (st.sel && C[st.sel]) return L.append(...detalhe(C[st.sel]));
+  const f = { arquitetura: latArquitetura, fluxos: latFluxos, gargalos: latGargalos, escala: latEscala, futuro: latFuturo }[st.lente];
+  L.append(...f());
+}
+const cab = (tit, sub, ...extra) => h('div', { class: 'lat-cab' }, ...extra, h('h2', {}, tit), sub ? h('p', {}, sub) : null);
+const corpo = (...f) => h('div', { class: 'lat-corpo' }, ...f);
+const chipComp = (id, cls = '') => C[id] ? h('span', { class: 'chip-comp ' + cls, onclick: ev => { ev.stopPropagation(); selecionar(id); }, onmouseenter: () => focarConjunto([id]), onmouseleave: () => focarConjunto(null) }, h('i', { style: `background:${corComp(id)}` }), C[id].nome) : h('span', { class: 'chip-comp' }, id);
+const vazio = (txt, pedido) => h('div', { class: 'vazio' }, txt, pedido ? h('div', { style: 'margin-top:6px' }, 'Peça ao Claude: ', h('code', {}, pedido)) : null);
+
+function latArquitetura() {
+  const blocos = [];
+  if ((resumo.como_funciona || []).length) blocos.push(h('h3', {}, 'Como funciona'), h('ol', { class: 'passos' }, resumo.como_funciona.map(t => h('li', {}, t))));
+  const altas = gargalos.filter(g => g.severidade === 'alta');
+  if (altas.length) blocos.push(h('div', { class: 'destaque', style: 'margin-top:14px', onclick: () => trocarLente('gargalos'), onmouseenter: () => focarConjunto(altas.flatMap(g => g.componentes || [])), onmouseleave: () => focarConjunto(null) },
+    icoEl(UI.alerta, 18), h('div', {}, h('b', {}, `${plural(altas.length, 'gargalo', 'gargalos')} de alta prioridade`), h('span', {}, altas.map(g => g.titulo).join(' · ')))));
+  blocos.push(h('h3', {}, 'Camadas'));
+  const lista = h('div', { class: 'camadas-lista' });
+  camadas.forEach(k => {
+    const ids = comps.filter(c => c.camada === k.id && !c.mudanca).map(c => c.id);
+    if (!ids.length) return;
+    lista.append(h('div', { class: 'cam-item', onmouseenter: () => focarConjunto(ids), onmouseleave: () => focarConjunto(null) },
+      h('i', { style: `background:${corCam(k.id)}` }), h('div', {}, h('b', {}, k.nome), k.descricao ? h('small', {}, k.descricao) : null), h('span', { class: 'qt num' }, ids.length)));
+  });
+  blocos.push(lista);
+  if (ANT) {
+    const atuais = new Set(comps.filter(c => !c.mudanca).map(c => c.id));
+    const antes = new Set(ANT.componentes.map(c => c.id));
+    const novos = [...atuais].filter(x => !antes.has(x)), saiu = ANT.componentes.filter(c => !atuais.has(c.id));
+    const gAnt = new Set(ANT.gargalos.map(g => g.id)), gAt = new Set(gargalos.map(g => g.id));
+    const gRes = ANT.gargalos.filter(g => !gAt.has(g.id)), gNov = gargalos.filter(g => !gAnt.has(g.id));
+    blocos.push(h('h3', {}, `Desde a análise de ${dataBR(ANT.data)}`));
+    if (!novos.length && !saiu.length && !gRes.length && !gNov.length) blocos.push(h('p', { class: 'mudou' }, 'Nenhuma mudança de componentes ou gargalos.'));
+    else blocos.push(h('div', { class: 'mudou' },
+      novos.length ? h('div', {}, h('span', { class: 'pill ok' }, `+${novos.length}`), ' ', novos.map(id => chipComp(id))) : null,
+      saiu.length ? h('div', {}, h('span', { class: 'pill alta' }, `−${saiu.length}`), ' ', saiu.map(c => h('span', { class: 'chip-comp sai' }, c.nome))) : null,
+      gRes.length ? h('div', {}, h('span', { class: 'pill ok' }, 'resolvido'), ' ', gRes.map(g => g.titulo).join(' · ')) : null,
+      gNov.length ? h('div', {}, h('span', { class: 'pill media' }, 'gargalo novo'), ' ', gNov.map(g => g.titulo).join(' · ')) : null));
+  }
+  return [cab('Visão geral', 'Passe o mouse sobre um componente para ver as ligações; clique para os detalhes.'), corpo(...blocos)];
+}
+
+function latFluxos() {
+  if (!fluxos.length) return [cab('Fluxos', 'Caminho de uma operação pelos componentes.'), corpo(vazio('Nenhum fluxo descrito ainda.', 'adiciona o fluxo de <operação> no painel de arquitetura'))];
+  if (!st.fluxo) {
+    return [cab('Fluxos', 'Escolha uma operação para ver o caminho passo a passo.'), corpo(...fluxos.map(f => {
+      const cadeia = []; (f.passos || []).forEach(p => [p.de, p.para, p.em].forEach(x => { if (x && C[x] && cadeia[cadeia.length - 1] !== x) cadeia.push(x); }));
+      return h('div', { class: 'card clicavel', onclick: () => abrirFluxo(f.id), onmouseenter: () => focarConjunto(cadeia), onmouseleave: () => focarConjunto(null) },
+        h('div', { class: 'linha-topo' }, icoEl(UI.fluxos, 15), h('h4', {}, f.nome), h('span', { class: 'pill neutra', style: 'margin-left:auto' }, plural((f.passos || []).length, 'passo', 'passos'))),
+        f.gatilho ? h('p', {}, f.gatilho) : null,
+        h('p', { style: 'font-size:12px;color:var(--ink-3);margin-top:6px' }, cadeia.map(id => C[id].nome).join('  →  ')));
+    }))];
+  }
+  const f = st.fluxo, n = f.passos.length;
+  const ctrl = h('div', { class: 'player' },
+    h('button', { title: 'Do início', onclick: () => irPasso(0), html: ico(UI.inicio, 15) }),
+    h('button', { title: 'Passo anterior (←)', onclick: () => irPasso(Math.max(0, st.passo - 1)), html: ico(UI.ant, 15) }),
+    h('button', { class: 'play', title: 'Tocar/pausar (espaço)', onclick: alternarPlay, html: ico(st.tocando ? UI.pausa : UI.play, 15) }),
+    h('button', { title: 'Próximo passo (→)', onclick: () => irPasso(Math.min(n - 1, st.passo + 1)), html: ico(UI.prox, 15) }),
+    h('span', { class: 'prog num' }, `Passo ${st.passo + 1} de ${n}`));
+  const etapas = h('ol', { class: 'etapas' }, f.passos.map((p, i) => h('li', { class: i < st.passo ? 'feito' : i === st.passo ? 'atual' : '', onclick: () => { pausar(); irPasso(i); } },
+    h('span', { class: 'n' }, i + 1),
+    h('div', {}, p.texto, h('span', { class: 'de-para' }, p.em ? `em ${C[p.em]?.nome || p.em}` : `${C[p.de]?.nome || p.de} → ${C[p.para]?.nome || p.para}`)),
+    p.tempo ? h('span', { class: 't' }, p.tempo) : null)));
+  return [cab(f.nome, f.gatilho || '', h('button', { class: 'voltar', onclick: () => { pararFluxo(); st.fluxo = null; renderMapa(); renderLateral(); salvarHash(); }, html: ico(UI.voltar, 14) + ' Todos os fluxos' })),
+    corpo(ctrl, h('div', { class: 'barra-prog' }, h('i', { style: `width:${(st.passo + 1) / n * 100}%` })), etapas,
+      f.observacao ? h('p', { style: 'margin-top:12px;font-size:12.5px;color:var(--ink-3)' }, f.observacao) : null)];
+}
+
+function latGargalos() {
+  if (!gargalos.length) return [cab('Gargalos', 'Onde o sistema perde tempo, trava ou depende de um ponto só.'), corpo(vazio('Nenhum gargalo mapeado.', 'analisa os gargalos no painel de arquitetura'))];
+  const ord = [...gargalos].sort((a, b) => (SEV[b.severidade]?.peso || 0) - (SEV[a.severidade]?.peso || 0));
+  const cont = k => gargalos.filter(g => g.severidade === k).length;
+  const res = h('div', { class: 'resumo-sev' }, ['alta', 'media', 'baixa'].filter(k => cont(k)).map(k => h('span', { class: 'pill ' + k }, `${cont(k)} ${SEV[k].rot.toLowerCase()}`)));
+  const cards = ord.map(g => {
+    const aberto = st.gAberto === g.id;
+    const card = h('div', { class: 'card clicavel' + (aberto ? ' aberto' : ''), onclick: () => { st.gAberto = aberto ? null : g.id; renderLateral(); },
+      onmouseenter: () => focarConjunto(g.componentes || []), onmouseleave: () => focarConjunto(null) },
+      h('div', { class: 'linha-topo' }, h('span', { class: 'pill ' + g.severidade }, SEV[g.severidade]?.rot || g.severidade), g.esforco ? h('span', { class: 'pill neutra' }, ESFORCO[g.esforco] || g.esforco) : null),
+      h('h4', {}, g.titulo), g.sintoma ? h('p', {}, g.sintoma) : null);
+    if (aberto) {
+      const dl = h('dl', {});
+      [['Causa', g.causa], ['Impacto', g.impacto], ['O que fazer', g.sugestao]].forEach(([k, v]) => v && dl.append(h('div', { class: 'campo' }, h('dt', {}, k), h('dd', {}, v))));
+      if ((g.evidencia || []).length) dl.append(h('div', { class: 'campo' }, h('dt', {}, 'Onde está no código'), h('dd', {}, g.evidencia.map(e => h('span', { class: 'ev' }, e)))));
+      if ((g.componentes || []).length) dl.append(h('div', { class: 'campo' }, h('dt', {}, 'Componentes'), h('dd', {}, g.componentes.map(id => chipComp(id)))));
+      card.append(dl);
+    }
+    return card;
+  });
+  return [cab('Gargalos', 'Do mais grave para o menos grave. Clique para ver causa, evidência e o que fazer.'), corpo(res, ...cards)];
+}
+
+const pillsFonte = f => !f ? null : typeof f === 'object' ? Object.entries(f).map(([k, v]) => h('span', { class: 'pill neutra' }, `: `)) : h('span', { class: 'pill neutra' }, FONTE[f] || f);
+function latEscala() {
+  const comEsc = comps.filter(c => !c.mudanca && c.escala);
+  const spof = comps.filter(c => !c.mudanca && c.ponto_unico_falha);
+  const blocos = [];
+  if (ESC.resumo) blocos.push(h('p', { style: 'margin:0 0 6px;color:var(--ink-2)' }, ESC.resumo));
+  if (comEsc.length) {
+    blocos.push(h('h3', {}, 'Uso da capacidade'));
+    const ord = [...comEsc].sort((a, b) => (b.escala.uso ?? -1) - (a.escala.uso ?? -1));
+    blocos.push(h('div', { class: 'uso' }, ord.map(c => {
+      const u = c.escala.uso;
+      return h('div', { class: 'uso-item', onclick: () => selecionar(c.id), onmouseenter: () => focarConjunto([c.id]), onmouseleave: () => focarConjunto(null) },
+        h('div', { class: 'l1' }, h('b', {}, c.nome), u != null ? h('span', { class: 'num', style: `color:${corUso(u)};font-weight:650` }, `${Math.round(u * 100)}%`) : null),
+        u != null ? h('div', { class: 'medidor' }, h('i', { style: `width:${Math.max(2, u * 100)}%;background:${corUso(u)}` })) : null,
+        h('div', { class: 'l2' }, c.escala.carga ? h('span', {}, c.escala.carga) : null, c.escala.limite ? h('span', {}, `· limite ${c.escala.limite}`) : null, pillsFonte(c.escala.fonte)));
+    })));
+  }
+  if (spof.length) {
+    blocos.push(h('h3', {}, 'Pontos únicos de falha'));
+    blocos.push(h('ul', { class: 'lista-simples' }, spof.map(c => h('li', { class: 'clic', onclick: () => selecionar(c.id), onmouseenter: () => focarConjunto([c.id]), onmouseleave: () => focarConjunto(null) }, h('b', {}, c.nome), h('span', { class: 'dir' }, c.ponto_unico_falha === true ? '' : c.ponto_unico_falha)))));
+  }
+  if ((ESC.se_dobrar || []).length) { blocos.push(h('h3', {}, 'Se o volume dobrar'), h('ul', { class: 'marcadores' }, ESC.se_dobrar.map(t => h('li', {}, t)))); }
+  if (!blocos.length) blocos.push(vazio('Sem dados de escala ainda.', 'estima a escala no painel de arquitetura'));
+  return [cab('Escala', 'Carga atual, limite de cada peça e o que quebra primeiro se crescer.'), corpo(...blocos)];
+}
+
+function latFuturo() {
+  if (!mudancas.length) return [cab('Futuro', 'Mudanças planejadas desenhadas sobre o mapa atual.'), corpo(vazio('Nenhuma mudança registrada.', 'adiciona ao painel de arquitetura a mudança: <descrição>'))];
+  const seg = h('div', { class: 'seg', style: 'margin-top:10px' },
+    ['hoje', 'depois'].map(k => h('button', { 'aria-pressed': st.futuro === k ? 'true' : 'false', onclick: () => { st.futuro = k; st.vb = null; renderMapa(); renderLateral(); } }, k === 'hoje' ? 'Hoje' : 'Com as mudanças')));
+  const cards = mudancas.map(m => {
+    const on = st.mud.has(m.id);
+    const novos = comps.filter(c => c.mudanca === m.id).map(c => c.id);
+    const afet = [...novos, ...(m.altera || []), ...(m.remove || [])];
+    const [stRot, stCls] = STATUS[m.status] || [m.status || 'Ideia', 'neutra'];
+    const sw = h('button', { class: 'interruptor', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': 'Mostrar no mapa', onclick: ev => { ev.stopPropagation(); on ? st.mud.delete(m.id) : st.mud.add(m.id); st.futuro = 'depois'; st.vb = null; renderMapa(); renderLateral(); } });
+    return h('div', { class: 'card', style: on ? '' : 'opacity:.7', onmouseenter: () => futuroAplicado() && on && focarConjunto(afet), onmouseleave: () => focarConjunto(null) },
+      h('div', { class: 'linha-topo' }, h('span', { class: 'pill ' + stCls }, stRot), m.esforco ? h('span', { class: 'pill neutra' }, ESFORCO[m.esforco] || m.esforco) : null, h('span', { style: 'margin-left:auto' }, sw)),
+      h('h4', {}, m.titulo), m.descricao ? h('p', {}, m.descricao) : null,
+      afet.length ? h('div', { style: 'margin-top:6px' }, novos.map(id => chipComp(id, 'novo')), (m.altera || []).map(id => chipComp(id, 'muda')), (m.remove || []).map(id => chipComp(id, 'sai'))) : null,
+      m.ganho ? h('div', { class: 'campo' }, h('dt', {}, 'Ganho'), h('dd', {}, m.ganho)) : null,
+      m.risco ? h('div', { class: 'campo' }, h('dt', {}, 'Risco'), h('dd', {}, m.risco)) : null);
+  });
+  return [cab('Futuro', 'Ligue as mudanças para ver o mapa depois delas.', null), corpo(seg, h('div', { style: 'height:10px' }), ...cards)];
+}
+
+function detalhe(c) {
+  const cor = corCam(c.camada);
+  const arqs = COMP_ARQ[c.id] || [];
+  const linhas = arqs.reduce((a, x) => a + x.linhas, 0);
+  const sai = cons.filter(e => e.de === c.id && !e.mudanca), entra = cons.filter(e => e.para === c.id && !e.mudanca);
+  const garg = gargalos.filter(g => (g.componentes || []).includes(c.id));
+  const muds = mudancas.filter(m => (m.altera || []).includes(c.id) || (m.remove || []).includes(c.id) || c.mudanca === m.id);
+  const rotas = M ? M.rotas.filter(r => arqs.some(a => a.caminho === r.arquivo)) : [];
+  const b = [];
+  b.push(h('div', { class: 'det-cab' }, h('div', { class: 'det-ico', style: `background:color-mix(in srgb, ${cor} 14%, transparent);color:${cor}`, html: ico(ICONES[c.tipo] || ICONES.generico, 22) }),
+    h('div', {}, h('h2', {}, c.nome), h('small', {}, `${CAM[c.camada]?.nome || c.camada} · ${rotTipo(c)}${c.externo ? ' · externo' : ''}`))));
+  if (c.resumo) b.push(h('p', { style: 'margin:12px 0 0;color:var(--ink-2)' }, c.resumo));
+  const meta = [];
+  if (c.tecnologia) meta.push(['Tecnologia', c.tecnologia]);
+  if (arqs.length) meta.push(['Código', `${plural(arqs.length, 'arquivo', 'arquivos')} · ${fmt(linhas)} linhas`]);
+  if (c.escala?.carga) meta.push(['Carga', c.escala.carga]);
+  if (c.escala?.limite) meta.push(['Limite', c.escala.limite]);
+  if (c.ponto_unico_falha) meta.push(['Redundância', 'Ponto único de falha']);
+  if (meta.length) b.push(h('div', { class: 'meta-grid' }, meta.map(([k, v]) => h('div', {}, h('small', {}, k), h('b', {}, v)))));
+  if ((c.responsabilidades || []).length) b.push(h('h3', {}, 'Responsabilidades'), h('ul', { class: 'marcadores' }, c.responsabilidades.map(t => h('li', {}, t))));
+  if (sai.length || entra.length) {
+    b.push(h('h3', {}, 'Ligações'));
+    const li = (e, dir) => { const o = dir === 'sai' ? e.para : e.de; return h('li', { class: 'clic', onclick: () => selecionar(o), onmouseenter: () => focarConjunto([c.id, o]), onmouseleave: () => focarConjunto(null) }, h('span', { style: 'color:var(--ink-3);width:14px' }, dir === 'sai' ? '→' : '←'), h('span', {}, h('b', { style: 'font-weight:600;color:var(--ink)' }, C[o]?.nome || o), e.rotulo ? ` · ${e.rotulo}` : ''), e.protocolo ? h('span', { class: 'dir' }, e.protocolo) : null); };
+    b.push(h('ul', { class: 'lista-simples' }, sai.map(e => li(e, 'sai')), entra.map(e => li(e, 'entra'))));
+  }
+  if (garg.length) { b.push(h('h3', {}, 'Gargalos')); garg.forEach(g => b.push(h('div', { class: 'card clicavel', onclick: () => { trocarLente('gargalos'); st.gAberto = g.id; renderLateral(); } }, h('div', { class: 'linha-topo' }, h('span', { class: 'pill ' + g.severidade }, SEV[g.severidade]?.rot)), h('h4', {}, g.titulo), g.sugestao ? h('p', {}, g.sugestao) : null))); }
+  if (muds.length) { b.push(h('h3', {}, 'Mudanças planejadas')); muds.forEach(m => b.push(h('div', { class: 'card clicavel', onclick: () => trocarLente('futuro') }, h('h4', {}, m.titulo), m.descricao ? h('p', {}, m.descricao) : null))); }
+  if (arqs.length) {
+    b.push(h('h3', {}, 'Arquivos'));
+    const mostrar = arqs.slice(0, 10);
+    b.push(h('ul', { class: 'lista-simples' }, mostrar.map(a => h('li', {}, h('span', { class: 'mono', title: a.caminho }, a.caminho), h('span', { class: 'dir num' }, `${fmt(a.linhas)} lin.${a.commits_90d ? ` · ${a.commits_90d}×` : ''}`))),
+      arqs.length > 10 ? h('li', { style: 'color:var(--ink-3)' }, `e mais ${arqs.length - 10}`) : null));
+  }
+  if (rotas.length) {
+    b.push(h('h3', {}, `Rotas (${rotas.length})`));
+    b.push(h('ul', { class: 'lista-simples' }, rotas.slice(0, 14).map(r => h('li', {}, h('span', { class: 'pill neutra', style: 'font-family:var(--mono);font-size:10.5px' }, r.metodos), h('span', { class: 'mono' }, r.caminho), h('span', { class: 'dir mono' }, `${r.arquivo.split('/').pop()}:${r.linha}`))),
+      rotas.length > 14 ? h('li', { style: 'color:var(--ink-3)' }, `e mais ${rotas.length - 14}`) : null));
+  }
+  if ((c.notas || []).length) b.push(h('h3', {}, 'Notas'), h('ul', { class: 'marcadores' }, c.notas.map(t => h('li', {}, t))));
+  const nomeL = LENTES.find(l => l.id === st.lente)?.rot || '';
+  return [h('div', { class: 'lat-cab' }, h('button', { class: 'voltar', onclick: () => selecionar(null), html: ico(UI.voltar, 14) + ` Voltar para ${nomeL} <span style="opacity:.6">(Esc)</span>` })), corpo(...b)];
+}
+
+/* ================= seleção ================= */
+function selecionar(id) {
+  if (id && !C[id]) return;
+  if (id && C[id].mudanca && !(st.cen?.visN.has(id))) { st.lente = 'futuro'; st.futuro = 'depois'; st.mud.add(C[id].mudanca); st.vb = null; renderLentes(); }
+  st.sel = id; st.foco = null;
+  if (st.lente === 'fluxos' && st.fluxo && id) { pararFluxo(); st.fluxo = null; }
+  renderMapa(); renderLateral(); salvarHash();
+}
+
+/* ================= fluxos (animação passo a passo) ================= */
+function abrirFluxo(id) { const f = fluxos.find(x => x.id === id); if (!f || !(f.passos || []).length) return; st.fluxo = f; st.passo = -1; st.sel = null; st.foco = null; renderMapa(); tocar(); salvarHash(); }
+function pararFluxo() { clearTimeout(st.timer); cancelAnimationFrame(st.raf); st.tocando = false; }
+function pausar() { pararFluxo(); if (st.lente === 'fluxos') renderLateral(); }
+function tocar() {
+  if (!st.fluxo) return;
+  if (st.passo >= st.fluxo.passos.length - 1) st.passo = -1;
+  st.tocando = true; avancar();
+}
+function alternarPlay() { st.tocando ? pausar() : tocar(); }
+function avancar() {
+  if (!st.tocando || !st.fluxo) return;
+  irPasso(st.passo + 1, true);
+  const p = st.fluxo.passos[st.passo];
+  const ms = REDUZ ? 2600 : Math.min(5200, Math.max(2200, 1300 + (p.texto || '').length * 32));
+  if (st.passo >= st.fluxo.passos.length - 1) { st.timer = setTimeout(() => { st.tocando = false; renderLateral(); }, ms); return; }
+  st.timer = setTimeout(avancar, ms);
+}
+function irPasso(i, auto) {
+  if (!st.fluxo) return;
+  if (!auto) pararFluxo();
+  st.passo = Math.max(0, Math.min(st.fluxo.passos.length - 1, i));
+  desenharPasso(true); renderLateral();
+}
+function desenharPasso(animar) {
+  const f = st.fluxo, svg = $('#svg'), sobre = $('#sobre');
+  if (!f || !sobre) return;
+  sobre.replaceChildren(); cancelAnimationFrame(st.raf);
+  const envolvidos = new Set(); f.passos.forEach(p => [p.de, p.para, p.em].forEach(x => x && envolvidos.add(x)));
+  const p = f.passos[st.passo]; if (!p) return;
+  const ativos = new Set([p.de, p.para, p.em].filter(Boolean));
+  svg.querySelectorAll('.no').forEach(g => { g.classList.toggle('no-fluxo', envolvidos.has(g.dataset.id)); g.classList.toggle('ativo', ativos.has(g.dataset.id)); });
+  for (let i = 0; i < st.passo; i++) { const q = f.passos[i]; if (q.de && q.para && LAY[q.de] && LAY[q.para]) sobre.append(s('path', { class: 'trilha', d: geom(q.de, q.para) })); }
+  if (p.de && p.para && LAY[p.de] && LAY[p.para]) {
+    const d = geom(p.de, p.para);
+    const tr = s('path', { class: 'trilha atual', d, 'marker-end': 'url(#seta-hi)' });
+    sobre.append(tr);
+    const halo = s('circle', { class: 'token-halo', r: 11 }), tok = s('circle', { class: 'token', r: 5.5 });
+    sobre.append(halo, tok);
+    const L = tr.getTotalLength(), t0 = performance.now(), dur = animar && !REDUZ ? 1100 : 0;
+    const passo = now => {
+      const k = dur ? Math.min(1, (now - t0) / dur) : 1, e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      const pt = tr.getPointAtLength(L * e);
+      tok.setAttribute('cx', pt.x); tok.setAttribute('cy', pt.y); halo.setAttribute('cx', pt.x); halo.setAttribute('cy', pt.y);
+      if (k < 1) st.raf = requestAnimationFrame(passo);
+    };
+    st.raf = requestAnimationFrame(passo);
+    const m = tr.getPointAtLength(L / 2);
+    if (p.rotulo) rotuloEm(sobre, m.x, m.y, p.rotulo);
+  }
+}
+function rotuloEm(g, x, y, txt) {
+  canvas.font = '400 11px Segoe UI'; const w = canvas.measureText(txt).width + 14;
+  g.append(s('rect', { class: 'rot-ar-fundo', x: x - w / 2, y: y - 10, width: w, height: 20, rx: 6 }), s('text', { class: 'rot-ar', x, y: y + 4, 'text-anchor': 'middle' }, txt));
+}
+
+/* ================= estrutura: barra de linguagens, treemap, hotspots ================= */
+function renderEstrutura() {
+  if (!M) { $('#estrutura').replaceChildren(h('div', { class: 'vazio' }, 'Métricas do código não coletadas. Rode ', h('code', {}, 'coletar_metricas.py'), ' e gere o painel de novo.')); return; }
+  const t = M.totais;
+  const cobTxt = COB && COB.total ? ` · ${pct(COB.mapeadas, COB.total)}% das linhas ligadas a um componente do mapa` : '';
+  $('#est-sub').textContent = `${fmt(t.arquivos)} arquivos · ${fmt(t.linhas)} linhas (sem linhas em branco)${cobTxt}. Clique numa pasta para entrar; num arquivo para ver o componente.`;
+  const ling = Object.entries(t.por_linguagem);
+  $('#lingua').replaceChildren(
+    h('div', { class: 'barra' }, ling.map(([l, n]) => h('i', { style: `width:${n / t.linhas * 100}%;background:${LING_COR[l] || '#8a8f98'}`, title: `${l}: ${fmt(n)} linhas` }))),
+    h('div', { class: 'leg' }, ling.map(([l, n]) => h('span', {}, h('i', { style: `background:${LING_COR[l] || '#8a8f98'}` }), l, h('small', { class: 'num' }, `${pct(n, t.linhas)}%`)))));
+  const modo = $('#tm-modo'); modo.replaceChildren(...[['componente', 'Por componente'], ['mudancas', 'Mais alterados (90 dias)']].map(([k, r]) =>
+    h('button', { 'aria-pressed': st.tmModo === k ? 'true' : 'false', onclick: () => { st.tmModo = k; renderEstrutura(); } }, r)));
+  renderTreemap(); renderHotspots();
+}
+const churn = {}; let maxChurn = 1;
+if (M) { M.arquivos.forEach(a => { churn[a.caminho] = a.commits_90d || 0; maxChurn = Math.max(maxChurn, a.commits_90d || 0); }); }
+function compDominante(no) {
+  if (!no.filhos) return ARQ_COMP[no.caminho] || null;
+  const soma = {};
+  const andar = n => { if (n.filhos) n.filhos.forEach(andar); else { const c = ARQ_COMP[n.caminho]; if (c) soma[c] = (soma[c] || 0) + n.linhas; } };
+  andar(no);
+  const top = Object.entries(soma).sort((a, b) => b[1] - a[1])[0];
+  return top && top[1] / no.linhas > .4 ? top[0] : null;
+}
+function churnNo(no) { if (!no.filhos) return churn[no.caminho] || 0; return no.filhos.reduce((a, f) => a + churnNo(f), 0); }
+function corBloco(no) {
+  if (st.tmModo === 'mudancas') {
+    const c = churnNo(no), k = Math.min(1, no.filhos ? c / (maxChurn * 3) : c / maxChurn);
+    return { bg: `color-mix(in srgb, var(--warn) ${Math.round(6 + k * 62)}%, var(--surface))`, bl: c ? 'var(--warn)' : 'var(--line-2)' };
+  }
+  const id = compDominante(no);
+  if (!id) return { bg: 'var(--surface-2)', bl: 'var(--line-2)' };
+  const cor = corComp(id);
+  return { bg: `color-mix(in srgb, ${cor} 16%, var(--surface))`, bl: cor };
+}
+function squarify(itens, x, y, w, hh) {
+  const out = []; const tot = itens.reduce((a, i) => a + i.v, 0); if (!tot || w <= 0 || hh <= 0) return out;
+  let resto = itens.map(i => ({ ...i, a: i.v * (w * hh) / tot }));
+  const pior = (row, l) => { const s_ = row.reduce((a, r) => a + r.a, 0), mx = Math.max(...row.map(r => r.a)), mn = Math.min(...row.map(r => r.a)); return Math.max(l * l * mx / (s_ * s_), (s_ * s_) / (l * l * mn)); };
+  while (resto.length) {
+    const l = Math.min(w, hh); let row = [resto[0]], i = 1, pv = pior(row, l);
+    while (i < resto.length) { const nr = [...row, resto[i]], pn = pior(nr, l); if (pn <= pv) { row = nr; pv = pn; i++; } else break; }
+    const soma = row.reduce((a, r) => a + r.a, 0);
+    if (w >= hh) { const cw = soma / hh; let yy = y; row.forEach(r => { const rh = r.a / cw; out.push({ ...r, x, y: yy, w: cw, h: rh }); yy += rh; }); x += cw; w -= cw; }
+    else { const ch = soma / w; let xx = x; row.forEach(r => { const rw = r.a / ch; out.push({ ...r, x: xx, y, w: rw, h: ch }); xx += rw; }); y += ch; hh -= ch; }
+    resto = resto.slice(row.length);
+  }
+  return out;
+}
+function renderTreemap() {
+  const tm = $('#treemap'); tm.replaceChildren();
+  const raiz = st.tmRaiz; if (!raiz) return;
+  const W = tm.clientWidth, H = tm.clientHeight, G = 3;
+  // migalhas
+  const mig = $('#migalhas'); mig.replaceChildren();
+  const partes = raiz.caminho ? raiz.caminho.split('/') : [];
+  mig.append(partes.length ? h('button', { onclick: () => irPasta('') }, projeto.nome || 'raiz') : h('span', { class: 'atual' }, projeto.nome || 'raiz'));
+  partes.forEach((p, i) => { mig.append(h('span', {}, '/')); const cam = partes.slice(0, i + 1).join('/'); mig.append(i === partes.length - 1 ? h('span', { class: 'atual' }, p) : h('button', { onclick: () => irPasta(cam) }, p)); });
+  const filhos = (raiz.filhos || []).filter(f => f.linhas > 0).map(f => ({ no: f, v: f.linhas }));
+  squarify(filhos, 0, 0, W, H).forEach(r => {
+    const no = r.no;
+    if (no.filhos && r.w > 90 && r.h > 70) {
+      const g = h('div', { class: 'tm-grupo', style: `left:${r.x + G / 2}px;top:${r.y + G / 2}px;width:${r.w - G}px;height:${r.h - G}px` },
+        h('div', { class: 'tm-rot', onclick: () => irPasta(no.caminho), title: 'Entrar na pasta' }, `${no.nome}/  `, h('span', { style: 'font-weight:400;color:var(--ink-3)' }, `${fmt(no.linhas)} linhas`)));
+      const sub = no.filhos.filter(f => f.linhas > 0).map(f => ({ no: f, v: f.linhas }));
+      squarify(sub, 0, 22, r.w - G, r.h - G - 22).forEach(q => g.append(bloco(q, 2)));
+      tm.append(g);
+    } else tm.append(bloco({ ...r, x: r.x + G / 2, y: r.y + G / 2, w: r.w - G, h: r.h - G }, 0));
+  });
+}
+function bloco(r, gap) {
+  const no = r.no, cor = corBloco(no);
+  const el = h('div', { class: 'tm-bloco' + (no.filhos ? ' pasta' : ''), style: `left:${r.x + gap / 2}px;top:${r.y + gap / 2}px;width:${Math.max(0, r.w - gap)}px;height:${Math.max(0, r.h - gap)}px;background:${cor.bg};--bl:${cor.bl}` });
+  if (r.w > 46 && r.h > 20) el.append(h('span', {}, no.nome));
+  if (r.w > 60 && r.h > 38) el.append(h('small', { class: 'num' }, `${fmt(no.linhas)} lin.`));
+  const comp = compDominante(no), ch = churnNo(no);
+  el.addEventListener('mousemove', ev => dica(ev, `<b>${esc(no.caminho)}${no.filhos ? '/' : ''}</b>${fmt(no.linhas)} linhas · ${pct(no.linhas, M.totais.linhas)}% do total<small>${ch ? `${ch} alterações em 90 dias` : 'sem alterações em 90 dias'}${comp ? ' · ' + esc(C[comp]?.nome || comp) : ''}</small>`));
+  el.addEventListener('mouseleave', semDica);
+  el.addEventListener('click', () => { semDica(); if (no.filhos) irPasta(no.caminho); else if (comp) { selecionar(comp); $('.palco').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+  return el;
+}
+function irPasta(cam) {
+  let no = M.arvore;
+  if (cam) for (const p of cam.split('/')) { no = (no.filhos || []).find(f => f.nome === p) || no; }
+  st.tmRaiz = no; renderTreemap();
+}
+function renderHotspots() {
+  const ol = $('#hot'); ol.replaceChildren();
+  const temGit = !!(M.git && M.git.commits_90d);
+  const maxL = Math.max(1, ...M.arquivos.map(a => a.linhas));
+  const lista = M.arquivos.map(a => ({ ...a, score: temGit ? (a.linhas / maxL) * ((a.commits_90d || 0) / maxChurn) : a.linhas / maxL })).filter(a => a.score > 0).sort((a, b) => b.score - a.score).slice(0, 8);
+  $('#hot-sub').textContent = temGit ? 'Grandes e alterados com frequência: onde um erro tem mais chance de aparecer e onde vale refatorar primeiro.' : 'Maiores arquivos (sem histórico git para medir frequência de mudança).';
+  const maxS = lista[0]?.score || 1;
+  lista.forEach((a, i) => {
+    const comp = ARQ_COMP[a.caminho];
+    ol.append(h('li', { onclick: () => { if (comp) { selecionar(comp); $('.palco').scrollIntoView({ behavior: 'smooth' }); } }, title: a.caminho },
+      h('div', { class: 'cam' }, h('b', {}, i + 1), h('span', {}, a.caminho)),
+      h('div', { class: 'info' }, h('span', { class: 'mini' }, h('i', { style: `width:${a.score / maxS * 100}%` })), h('span', { class: 'num' }, `${fmt(a.linhas)} lin.`), temGit ? h('span', { class: 'num' }, `${a.commits_90d}× em 90 d`) : null, comp ? chipComp(comp) : null)));
+  });
+}
+
+/* ================= busca ================= */
+(function busca() {
+  const inp = $('#busca'), ul = $('#busca-res'); let res = [], i = 0;
+  const mostrar = () => {
+    const q = inp.value.trim().toLowerCase();
+    if (!q) { ul.classList.remove('aberta'); return; }
+    res = comps.filter(c => [c.nome, c.id, c.tecnologia, ...(c.arquivos || [])].join(' ').toLowerCase().includes(q)).slice(0, 8); i = 0;
+    ul.replaceChildren(...(res.length ? res.map((c, k) => h('li', { role: 'option', 'aria-selected': k === i ? 'true' : 'false', onmousedown: ev => { ev.preventDefault(); escolher(c.id); } },
+      h('span', { style: `width:8px;height:8px;border-radius:2px;background:${corComp(c.id)}` }), c.nome, h('small', {}, c.mudanca ? 'futuro' : CAM[c.camada]?.nome || ''))) : [h('li', { style: 'color:var(--ink-3)' }, 'Nada encontrado')]));
+    ul.classList.add('aberta');
+  };
+  const escolher = id => { inp.value = ''; ul.classList.remove('aberta'); inp.blur(); selecionar(id); };
+  inp.addEventListener('input', mostrar);
+  inp.addEventListener('blur', () => setTimeout(() => ul.classList.remove('aberta'), 120));
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); i = (i + (e.key === 'ArrowDown' ? 1 : -1) + res.length) % Math.max(1, res.length); [...ul.children].forEach((li, k) => li.setAttribute('aria-selected', k === i ? 'true' : 'false')); }
+    if (e.key === 'Enter' && res[i]) escolher(res[i].id);
+    if (e.key === 'Escape') { inp.value = ''; ul.classList.remove('aberta'); inp.blur(); }
+  });
+})();
+
+/* ================= teclado, tema, animação, hash ================= */
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input,textarea')) return;
+  if (e.key === '/') { e.preventDefault(); $('#busca').focus(); return; }
+  if (e.key === 'Escape') { if (st.sel) selecionar(null); else if (st.fluxo) { pararFluxo(); st.fluxo = null; renderMapa(); renderLateral(); } return; }
+  if (/^[1-5]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) { trocarLente(LENTES[+e.key - 1].id); return; }
+  if (st.lente === 'fluxos' && st.fluxo) {
+    if (e.key === ' ') { e.preventDefault(); alternarPlay(); }
+    if (e.key === 'ArrowRight') irPasso(st.passo + 1);
+    if (e.key === 'ArrowLeft') irPasso(st.passo - 1);
+  }
+});
+const TEMAS = ['auto', 'claro', 'escuro'];
+let tema = localStorage.getItem('painel-arq-tema') || 'auto';
+const mq = matchMedia('(prefers-color-scheme: dark)');
+function aplicarTema() { document.documentElement.dataset.tema = tema === 'auto' ? (mq.matches ? 'escuro' : 'claro') : tema; }
+function pintarBotaoTema() { const b = $('#b-tema'); if (b) b.innerHTML = ico(tema === 'auto' ? UI.auto : tema === 'claro' ? UI.sol : UI.lua, 16) + `<span style="font-size:12px">${tema === 'auto' ? 'Auto' : tema === 'claro' ? 'Claro' : 'Escuro'}</span>`; }
+function trocarTema() { tema = TEMAS[(TEMAS.indexOf(tema) + 1) % 3]; localStorage.setItem('painel-arq-tema', tema); aplicarTema(); pintarBotaoTema(); renderEstrutura(); }
+mq.addEventListener('change', () => { if (tema === 'auto') aplicarTema(); });
+function pintarAnim() { const b = $('#b-anim'); b.setAttribute('aria-pressed', st.anim ? 'true' : 'false'); b.innerHTML = ico(UI.onda, 16) + `<span style="font-size:12px">${st.anim ? 'Tráfego' : 'Parado'}</span>`; }
+$('#b-anim').onclick = () => { st.anim = !st.anim; pintarAnim(); renderMapa(); };
+function salvarHash() {
+  const p = new URLSearchParams(); p.set('lente', st.lente); if (st.sel) p.set('sel', st.sel); if (st.fluxo) p.set('fluxo', st.fluxo.id);
+  history.replaceState(null, '', '#' + p.toString());
+}
+function lerHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (LENTES.some(l => l.id === p.get('lente'))) st.lente = p.get('lente');
+  if (C[p.get('sel')]) st.sel = p.get('sel');
+  const f = fluxos.find(x => x.id === p.get('fluxo')); if (f && st.lente === 'fluxos') { st.fluxo = f; st.passo = 0; }
+}
+function renderRodape() {
+  const r = $('#rodape'); r.replaceChildren(
+    h('span', {}, 'Fonte: ', h('code', {}, 'docs/arquitetura/arquitetura.json'), M ? ` · métricas de ${dataBR(M.gerado_em)} ${M.gerado_em.slice(11, 16)}` : ''),
+    h('span', {}, 'Teclas: 1–5 lentes · / busca · Esc fecha · ← → passos do fluxo'));
+}
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { renderTreemap(); }, 150); });
+
+/* ================= início ================= */
+aplicarTema(); lerHash(); calcularLayout();
+renderTopo(); renderKpis(); renderLentes(); pintarAnim(); renderMapa(); renderLegenda(); renderLateral(); renderEstrutura(); renderRodape();
+})();
+</script>
+</body>
+</html>

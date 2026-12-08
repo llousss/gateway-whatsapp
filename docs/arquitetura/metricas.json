@@ -1,0 +1,397 @@
+{
+ "gerado_em": "2026-12-08T11:50:47",
+ "projeto": "gateway-whatsapp",
+ "totais": {
+  "arquivos": 14,
+  "linhas": 3749,
+  "por_linguagem": {
+   "Python": 3749
+  }
+ },
+ "git": {
+  "commits": 2,
+  "commits_90d": 2,
+  "primeiro_commit": "2026-12-02",
+  "ultimo_commit": {
+   "hash": "1679666",
+   "data": "2026-12-07",
+   "mensagem": "Selo dos testes no README"
+  }
+ },
+ "arvore": {
+  "nome": ".",
+  "caminho": "",
+  "linhas": 3749,
+  "filhos": [
+   {
+    "nome": "tests",
+    "caminho": "tests",
+    "linhas": 1681,
+    "filhos": [
+     {
+      "nome": "test_gateway.py",
+      "caminho": "tests/test_gateway.py",
+      "linhas": 401
+     },
+     {
+      "nome": "test_pergunta_curta_lembrete.py",
+      "caminho": "tests/test_pergunta_curta_lembrete.py",
+      "linhas": 363
+     },
+     {
+      "nome": "test_midia_conversas.py",
+      "caminho": "tests/test_midia_conversas.py",
+      "linhas": 226
+     },
+     {
+      "nome": "test_pergunta_hora.py",
+      "caminho": "tests/test_pergunta_hora.py",
+      "linhas": 201
+     },
+     {
+      "nome": "test_app.py",
+      "caminho": "tests/test_app.py",
+      "linhas": 183
+     },
+     {
+      "nome": "test_envios_bots.py",
+      "caminho": "tests/test_envios_bots.py",
+      "linhas": 180
+     },
+     {
+      "nome": "test_whatsapp.py",
+      "caminho": "tests/test_whatsapp.py",
+      "linhas": 106
+     },
+     {
+      "nome": "conftest.py",
+      "caminho": "tests/conftest.py",
+      "linhas": 21
+     }
+    ]
+   },
+   {
+    "nome": "app.py",
+    "caminho": "app.py",
+    "linhas": 1030
+   },
+   {
+    "nome": "eventos.py",
+    "caminho": "eventos.py",
+    "linhas": 458
+   },
+   {
+    "nome": "whatsapp.py",
+    "caminho": "whatsapp.py",
+    "linhas": 371
+   },
+   {
+    "nome": "banco.py",
+    "caminho": "banco.py",
+    "linhas": 81
+   },
+   {
+    "nome": "configuracao.py",
+    "caminho": "configuracao.py",
+    "linhas": 70
+   },
+   {
+    "nome": "roteador.py",
+    "caminho": "roteador.py",
+    "linhas": 58
+   }
+  ]
+ },
+ "arquivos": [
+  {
+   "caminho": "app.py",
+   "linhas": 1030,
+   "linhas_total": 1196,
+   "linguagem": "Python",
+   "commits_90d": 1
+  },
+  {
+   "caminho": "eventos.py",
+   "linhas": 458,
+   "linhas_total": 508,
+   "linguagem": "Python",
+   "commits_90d": 1
+  },
+  {
+   "caminho": "tests/test_gateway.py",
+   "linhas": 401,
+   "linhas_total": 510,
+   "linguagem": "Python",
+   "commits_90d": 1
+  },
+  {
+   "caminho": "whatsapp.py",
+   "linhas": 371,
+   "linhas_total": 429,
+   "linguagem": "Python",
+   "commits_90d": 1
+  },
+  {
+   "caminho": "tests/test_pergunta_curta_lembrete.py",
+   "linhas": 363,
+   "linhas_total": 459,
+   "linguagem": "Python",
+   "commits_90d": 1
+  },
+  {
+   "caminho": "tests/test_midia_conversas.py",
+   "linhas": 226,
+   "linhas_total": 288,
+   "linguagem": "Python",
+   "commits_90d": 1
+  },
+  {
+   "caminho": "tests/test_pergunta_hora.py",
+   "linhas": 201,
+   "linhas_total": 267,
+   "linguagem": "Python",
+   "commits_90d": 1
+  },
+  {
+   "caminho": "tests/test_app.py",
+   "linhas": 183,
+   "linhas_total": 246,
+   "linguagem": "Python",
+   "commits_90d": 1
+  },
+  {
+   "caminho": "tests/test_envios_bots.py",
+   "linhas": 180,
+   "linhas_total": 233,
+   "linguagem": "Python",
+   "commits_90d": 1
+  },
+  {
+   "caminho": "tests/test_whatsapp.py",
+   "linhas": 106,
+   "linhas_total": 138,
+   "linguagem": "Python",
+   "commits_90d": 1
+  },
+  {
+   "caminho": "banco.py",
+   "linhas": 81,
+   "linhas_total": 100,
+   "linguagem": "Python",
+   "commits_90d": 1
+  },
+  {
+   "caminho": "configuracao.py",
+   "linhas": 70,
+   "linhas_total": 84,
+   "linguagem": "Python",
+   "commits_90d": 1
+  },
+  {
+   "caminho": "roteador.py",
+   "linhas": 58,
+   "linhas_total": 71,
+   "linguagem": "Python",
+   "commits_90d": 1
+  },
+  {
+   "caminho": "tests/conftest.py",
+   "linhas": 21,
+   "linhas_total": 26,
+   "linguagem": "Python",
+   "commits_90d": 1
+  }
+ ],
+ "outros_arquivos": [
+  ".env.example",
+  ".gitignore",
+  "README.md",
+  "requirements.txt"
+ ],
+ "rotas": [
+  {
+   "arquivo": "app.py",
+   "linha": 637,
+   "metodos": "GET",
+   "caminho": "/webhook"
+  },
+  {
+   "arquivo": "app.py",
+   "linha": 646,
+   "metodos": "POST",
+   "caminho": "/webhook"
+  },
+  {
+   "arquivo": "app.py",
+   "linha": 678,
+   "metodos": "GET",
+   "caminho": "/saude"
+  },
+  {
+   "arquivo": "app.py",
+   "linha": 755,
+   "metodos": "GET",
+   "caminho": "/interno/saude"
+  },
+  {
+   "arquivo": "app.py",
+   "linha": 778,
+   "metodos": "GET",
+   "caminho": "/interno/eventos"
+  },
+  {
+   "arquivo": "app.py",
+   "linha": 840,
+   "metodos": "GET",
+   "caminho": "/interno/midia/<int:id_evento>"
+  },
+  {
+   "arquivo": "app.py",
+   "linha": 856,
+   "metodos": "GET",
+   "caminho": "/interno/conversas"
+  },
+  {
+   "arquivo": "app.py",
+   "linha": 868,
+   "metodos": "GET",
+   "caminho": "/interno/conversas/<int:id_conversa>"
+  },
+  {
+   "arquivo": "app.py",
+   "linha": 881,
+   "metodos": "POST",
+   "caminho": "/interno/conversas/<int:id_conversa>/mensagens"
+  },
+  {
+   "arquivo": "app.py",
+   "linha": 917,
+   "metodos": "GET",
+   "caminho": "/interno/perguntas"
+  },
+  {
+   "arquivo": "app.py",
+   "linha": 927,
+   "metodos": "POST",
+   "caminho": "/interno/perguntas/<int:id_pergunta>/resposta"
+  },
+  {
+   "arquivo": "app.py",
+   "linha": 986,
+   "metodos": "GET",
+   "caminho": "/interno/templates"
+  },
+  {
+   "arquivo": "app.py",
+   "linha": 1072,
+   "metodos": "POST",
+   "caminho": "/interno/envios"
+  }
+ ],
+ "tabelas": [],
+ "dependencias": [
+  "flask",
+  "waitress",
+  "requests",
+  "pyodbc",
+  "python-dotenv"
+ ],
+ "env_chaves": [
+  "PORT",
+  "HOST",
+  "MODO_VALIDACAO",
+  "WA_TELEFONE_VALIDACAO",
+  "WHATSAPP_TOKEN",
+  "WHATSAPP_PHONE_ID",
+  "WHATSAPP_APP_SECRET",
+  "WHATSAPP_VERIFY_TOKEN",
+  "WHATSAPP_WABA_ID",
+  "WHATSAPP_TEMPLATE_IDIOMA",
+  "WHATSAPP_TEMPLATE",
+  "DRY_RUN",
+  "INTERVALO_ENVIO",
+  "WPP_PAINEL_TOKEN",
+  "WPP_OPERACIONAL_TOKEN",
+  "WPP_BOTS_TOKEN",
+  "DB_DRIVER",
+  "DB_SERVER",
+  "DB_DATABASE",
+  "DB_USERNAME",
+  "DB_PASSWORD",
+  "DB_TRUSTED_CONNECTION"
+ ],
+ "sinais": {
+  "segundo_plano": [
+   {
+    "tipo": "cache com trava",
+    "onde": "app.py:125",
+    "trecho": "_estado_lock = threading.Lock()"
+   },
+   {
+    "tipo": "cache com trava",
+    "onde": "app.py:127",
+    "trecho": "_vistas_lock = threading.Lock()"
+   },
+   {
+    "tipo": "cache com trava",
+    "onde": "app.py:393",
+    "trecho": "_na_fila_lock = threading.Lock()"
+   },
+   {
+    "tipo": "cache com trava",
+    "onde": "app.py:396",
+    "trecho": "_travas_midia = [threading.Lock() for _ in range(16)]"
+   },
+   {
+    "tipo": "cache com trava",
+    "onde": "app.py:958",
+    "trecho": "_templates_lendo = threading.Lock()"
+   },
+   {
+    "tipo": "thread",
+    "onde": "app.py:972",
+    "trecho": "threading.Thread(target=ler, name='templates', daemon=True).start()"
+   },
+   {
+    "tipo": "thread",
+    "onde": "app.py:1171",
+    "trecho": "threading.Thread(target=_laco_envio, args=(parar,), name='envio', daemon=True).start()"
+   },
+   {
+    "tipo": "thread",
+    "onde": "app.py:1172",
+    "trecho": "threading.Thread(target=_laco_midia, args=(parar,), name='midia', daemon=True).start()"
+   },
+   {
+    "tipo": "servidor WSGI",
+    "onde": "app.py:1190",
+    "trecho": "serve(app, host=host, port=porta, threads=4, ident=None)"
+   },
+   {
+    "tipo": "cache com trava",
+    "onde": "eventos.py:98",
+    "trecho": "self._lock = threading.Lock()"
+   }
+  ],
+  "externos": {
+   "WhatsApp (API)": [
+    "app.py:76",
+    "app.py:77",
+    "app.py:1093",
+    "whatsapp.py:3",
+    "whatsapp.py:44",
+    "whatsapp.py:244"
+   ],
+   "HTTP de saída": [
+    "app.py:152",
+    "whatsapp.py:297"
+   ],
+   "SQL Server / ODBC": [
+    "banco.py:46"
+   ],
+   "SQLite": [
+    "eventos.py:102"
+   ]
+  }
+ }
+}

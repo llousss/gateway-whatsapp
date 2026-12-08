@@ -1,0 +1,954 @@
+{
+  "gerado_em": "2026-12-08",
+  "projeto": {
+    "nome": "Gateway do WhatsApp",
+    "descricao": "Porta única de entrada do WhatsApp oficial (Cloud API da Meta) de uma transportadora: webhook, registro de eventos, roteamento por tratador e pergunta com prazo ao motorista.",
+    "stack": [
+      "Python 3.13",
+      "Flask + Waitress (4 threads)",
+      "SQLite (WAL)",
+      "pyodbc + SQL Server (só procedures)",
+      "WhatsApp Cloud API",
+      "Túnel reverso",
+      "pytest + GitHub Actions"
+    ],
+    "portas": [
+      {
+        "porta": 8000,
+        "uso": "padrão do PORT, bind em 127.0.0.1; de fora, só /webhook pelo túnel"
+      }
+    ],
+    "entrypoints": [
+      {
+        "arquivo": "app.py",
+        "uso": "serviço (webhook, laços de envio e de mídia, API interna)"
+      },
+      {
+        "arquivo": "app.py",
+        "uso": "python app.py enviar-teste [1|2|3|lembrete-2|lembrete-3]"
+      }
+    ]
+  },
+  "resumo": {
+    "frase": "Serviço que recebe o webhook do WhatsApp oficial, registra e deduplica cada evento e entrega a mensagem ao tratador certo; a resposta do motorista vai a uma procedure do ERP, que decide o efeito.",
+    "como_funciona": [
+      "Uma rotina do ERP grava a pergunta quando o veículo completa 1, 2 ou 3 h no cliente; o laço de envio lê as pendentes a cada 20 s (sp_perguntas_pendentes).",
+      "O laço envia um template com botões SIM/NÃO pela Cloud API e grava o resultado do envio no ERP (sp_pergunta_enviada); em modo validação, tudo vai para um número interno.",
+      "A resposta chega pelo túnel em POST /webhook: a assinatura HMAC-SHA256 é conferida e a mensagem é reservada no SQLite pela chave m:<wamid> (repetida é ignorada).",
+      "O roteador escolhe o tratador pelo prefixo do payload (PERG:) ou pelo texto livre; o tratador chama sp_pergunta_resposta e confirma ao motorista conforme o RESULTADO.",
+      "Os painéis leem eventos e conversas e respondem pela API /interno/*, aceita só da própria máquina e com um token por cliente."
+    ]
+  },
+  "camadas": [
+    {
+      "id": "usuarios",
+      "nome": "Quem usa e opera",
+      "descricao": "motorista, painéis da equipe, bots e CI"
+    },
+    {
+      "id": "entrada",
+      "nome": "Entrada",
+      "descricao": "Meta, túnel e as duas portas HTTP do serviço"
+    },
+    {
+      "id": "app",
+      "nome": "Aplicação",
+      "descricao": "roteamento, tratador e cliente da Cloud API"
+    },
+    {
+      "id": "servicos",
+      "nome": "Rotinas e acesso ao ERP",
+      "descricao": "threads de segundo plano e as 4 procedures"
+    },
+    {
+      "id": "dados",
+      "nome": "Dados e sistemas externos"
+    }
+  ],
+  "componentes": [
+    {
+      "id": "motorista",
+      "nome": "Motorista",
+      "camada": "usuarios",
+      "tipo": "celular",
+      "tecnologia": "WhatsApp no celular",
+      "resumo": "Recebe a pergunta com botões SIM/NÃO e responde com um toque ou por texto.",
+      "externo": true
+    },
+    {
+      "id": "painel-servidor",
+      "nome": "Painel do servidor",
+      "camada": "usuarios",
+      "tipo": "navegador",
+      "tecnologia": "outro repositório · token WPP_PAINEL_TOKEN",
+      "resumo": "Tela do TI: eventos, conversas, templates da Meta e resposta manual à pergunta.",
+      "externo": true
+    },
+    {
+      "id": "painel-operacional",
+      "nome": "Painel Operacional",
+      "camada": "usuarios",
+      "tipo": "navegador",
+      "tecnologia": "outro repositório · token próprio",
+      "resumo": "Tela da equipe de operação: conversas, mídia, perguntas abertas e resposta em texto livre dentro da janela de 24 h.",
+      "externo": true
+    },
+    {
+      "id": "bots",
+      "nome": "Bots de WhatsApp",
+      "camada": "usuarios",
+      "tipo": "mensagem",
+      "tecnologia": "3 bots · token WPP_BOTS_TOKEN",
+      "resumo": "Bots que mandam mensagens direto pela Meta pelo mesmo número e avisam cada envio em POST /interno/envios.",
+      "externo": true
+    },
+    {
+      "id": "testes",
+      "nome": "Testes (pytest + CI)",
+      "camada": "usuarios",
+      "tipo": "modulo",
+      "tecnologia": "pytest · GitHub Actions (Windows)",
+      "resumo": "Clientes falsos da Meta e do banco; cobrem assinatura, deduplicação, roteamento, templates, lembretes, mídia, tokens da API e o uso só de procedures.",
+      "arquivos": [
+        "tests/"
+      ]
+    },
+    {
+      "id": "meta-api",
+      "nome": "WhatsApp Cloud API",
+      "camada": "entrada",
+      "tipo": "api",
+      "tecnologia": "Graph API v22.0 (Meta)",
+      "resumo": "Entrega as mensagens ao celular, chama o webhook com mensagens e status e serve a mídia recebida.",
+      "externo": true,
+      "ponto_unico_falha": "um token de acesso e um app secret para o número inteiro; token expirado para envios e leitura de mídia"
+    },
+    {
+      "id": "tunel",
+      "nome": "Túnel reverso",
+      "camada": "entrada",
+      "tipo": "proxy",
+      "tecnologia": "host público → localhost:PORT",
+      "resumo": "Única exposição externa: publica só o caminho /webhook; o serviço continua escutando em 127.0.0.1.",
+      "externo": true,
+      "ponto_unico_falha": "sem o túnel, a Meta não consegue entregar as respostas"
+    },
+    {
+      "id": "webhook",
+      "nome": "Webhook /webhook",
+      "camada": "entrada",
+      "tipo": "servidor",
+      "tecnologia": "Flask + Waitress, 4 threads",
+      "resumo": "GET responde a verificação da Meta; POST confere a assinatura, registra status, reserva cada mensagem e chama o roteador. Falha de gravação devolve 500 para a Meta reenviar.",
+      "responsabilidades": [
+        "HMAC-SHA256 do X-Hub-Signature-256 antes de ler o corpo",
+        "Assinatura inválida só contada por minuto (tabela recusas)",
+        "Deduplicação em memória (2000 wamids) e no SQLite",
+        "Mídia enfileirada para download fora da requisição",
+        "GET /saude só da própria máquina"
+      ],
+      "arquivos": [
+        "app.py"
+      ],
+      "escala": {
+        "carga": "respostas dos motoristas + status de entrega de todas as mensagens do número (bots incluídos); volume não medido",
+        "limite": "4 threads do Waitress; cada resposta pode segurar uma thread até ~45 s no pior caso (ERP 10 s de login + 20 s de consulta, Meta 15 s)",
+        "fonte": {
+          "carga": "estimado",
+          "limite": "codigo"
+        }
+      },
+      "ponto_unico_falha": "um processo só, sem segunda instância"
+    },
+    {
+      "id": "api-interna",
+      "nome": "API interna /interno",
+      "camada": "entrada",
+      "tipo": "api",
+      "tecnologia": "JSON · token por cliente",
+      "resumo": "Alimenta os painéis: saúde, eventos, conversas, mídia, perguntas abertas, resposta manual, chat e templates; recebe os avisos de envio dos bots.",
+      "responsabilidades": [
+        "Recusa pedido com cabeçalho de proxy ou que não vem de 127.0.0.1/::1",
+        "3 tokens (painel, operacional, bots) de 32+ caracteres, comparados em tempo constante",
+        "Operacional só nas rotas de ROTAS_OPERACIONAL; bots só em /interno/envios",
+        "Telefone completo e wamid nunca saem: só os 4 últimos dígitos"
+      ],
+      "arquivos": [
+        "app.py"
+      ]
+    },
+    {
+      "id": "roteador",
+      "nome": "Roteador",
+      "camada": "app",
+      "tipo": "modulo",
+      "tecnologia": "registro de tratadores",
+      "resumo": "Escolhe o tratador pelo prefixo do payload do botão; texto livre é oferecido, em ordem, aos tratadores que aceitam texto. Sem dono = CAIXA_ENTRADA.",
+      "responsabilidades": [
+        "Recusa prefixo vazio ou em conflito com outro tratador",
+        "Marca qual tratador falhou para o registro"
+      ],
+      "arquivos": [
+        "roteador.py"
+      ]
+    },
+    {
+      "id": "tratador-pergunta",
+      "nome": "Tratador da pergunta",
+      "camada": "app",
+      "tipo": "modulo",
+      "tecnologia": "prefixo PERG: + texto livre",
+      "resumo": "Lê PERG:<id>:SIM/NAO ou interpreta sim/não escrito, chama sp_pergunta_resposta e envia ao motorista o texto de confirmação conforme o RESULTADO.",
+      "responsabilidades": [
+        "Resposta escrita que cita o lembrete vale para a pergunta dele",
+        "Texto de quem não tem pergunta aberta volta para a caixa de entrada",
+        "Falha na confirmação não desfaz a resposta já gravada"
+      ],
+      "arquivos": [
+        "app.py"
+      ]
+    },
+    {
+      "id": "cliente-meta",
+      "nome": "Cliente da Cloud API",
+      "camada": "app",
+      "tipo": "modulo",
+      "tecnologia": "requests.Session, timeout 15 s",
+      "resumo": "Envia templates com botões, texto livre e lembretes; lista templates; baixa mídia só de hosts da Meta (limite de tamanho). Também lê o webhook e normaliza telefone (DDD + 8 últimos dígitos).",
+      "arquivos": [
+        "whatsapp.py"
+      ]
+    },
+    {
+      "id": "config",
+      "nome": "Configuração",
+      "camada": "app",
+      "tipo": "config",
+      "tecnologia": "processo > .env > arquivo comum",
+      "resumo": "Carrega as chaves (tokens da Meta, DB_*, templates, MODO_VALIDACAO, DRY_RUN, tokens da API) sem sobrescrever variáveis do processo; o log mostra só os caminhos dos arquivos.",
+      "arquivos": [
+        "configuracao.py",
+        ".env.example"
+      ]
+    },
+    {
+      "id": "laco-envio",
+      "nome": "Laço de envio",
+      "camada": "servicos",
+      "tipo": "job",
+      "tecnologia": "thread · a cada INTERVALO_ENVIO (20 s)",
+      "resumo": "Por ciclo: limpeza de retenção (a cada 6 h), envio das perguntas pendentes e, no máximo a cada 60 s, os lembretes de quem não respondeu. Exceção vira ultimo_erro_ciclo e o ciclo seguinte tenta de novo.",
+      "responsabilidades": [
+        "MODO_VALIDACAO=1 (padrão): toda pergunta vai para o número interno",
+        "DRY_RUN=1: não envia nada",
+        "Lembrete marcado no registro antes da Meta: sai uma vez só"
+      ],
+      "arquivos": [
+        "app.py"
+      ],
+      "escala": {
+        "carga": "6 a 7 visitas por dia chegam a 3 h no cliente (até 3 perguntas por visita, mais os lembretes)",
+        "limite": "envio sequencial numa thread; até 15 s por chamada à Meta e uma conexão ODBC por procedure",
+        "fonte": {
+          "carga": "medido",
+          "limite": "codigo"
+        }
+      }
+    },
+    {
+      "id": "laco-midia",
+      "nome": "Laço de mídia",
+      "camada": "servicos",
+      "tipo": "job",
+      "tecnologia": "thread + queue.Queue · varredura 5 min",
+      "resumo": "Baixa áudio, foto, vídeo e documento que chegam pelo webhook (fila) e, a cada 5 min, o que ficou para trás; até 3 tentativas, 16 MB por arquivo.",
+      "arquivos": [
+        "app.py"
+      ]
+    },
+    {
+      "id": "acesso-erp",
+      "nome": "Acesso ao ERP",
+      "camada": "servicos",
+      "tipo": "modulo",
+      "tecnologia": "pyodbc · 4 procedures · autocommit",
+      "resumo": "Único arquivo que conecta no banco: abre, executa uma das 4 procedures com parâmetros (?), fecha. Timeout de login 10 s e de consulta 20 s; APP=gateway-whatsapp para o DBA identificar.",
+      "arquivos": [
+        "banco.py"
+      ]
+    },
+    {
+      "id": "registro",
+      "nome": "Registro de eventos",
+      "camada": "dados",
+      "tipo": "banco",
+      "tecnologia": "SQLite WAL · retenção 30 dias",
+      "resumo": "Uma linha por mensagem, status, envio, aviso de bot e resposta manual; chave única para deduplicar; perguntas enviadas e lembretes; conversas por telefone sem expor o número.",
+      "responsabilidades": [
+        "Estado processando/erro/ok para reentrega da Meta",
+        "processando parado há mais de 10 min volta a valer",
+        "Conexão por operação com busy_timeout de 10 s"
+      ],
+      "arquivos": [
+        "eventos.py"
+      ],
+      "escala": {
+        "carga": "30 dias de eventos; limpeza a cada 6 h",
+        "limite": "um arquivo local, escrita serializada pelo SQLite",
+        "fonte": "codigo"
+      }
+    },
+    {
+      "id": "pasta-midia",
+      "nome": "Pasta de mídia",
+      "camada": "dados",
+      "tipo": "arquivo",
+      "tecnologia": "MIDIA_DIR · escrita atômica",
+      "resumo": "Arquivos baixados da Meta (grava .parcial e renomeia); apagados junto com a retenção do registro.",
+      "arquivos": [
+        "app.py"
+      ]
+    },
+    {
+      "id": "sql-erp",
+      "nome": "SQL Server do ERP",
+      "camada": "dados",
+      "tipo": "banco",
+      "tecnologia": "procedures (outro repositório)",
+      "resumo": "Grava as perguntas, decide prazo e duplicidade em sp_pergunta_resposta e devolve REGISTRADA, JA_RESPONDIDA, EXPIRADA, PRAZO_ENCERRADO, NAO_ENCONTRADA ou INVALIDA.",
+      "externo": true
+    },
+    {
+      "id": "fila-respostas",
+      "nome": "Fila de respostas",
+      "camada": "servicos",
+      "tipo": "fila",
+      "tecnologia": "thread + estado no SQLite",
+      "resumo": "Trata a mensagem reservada fora da requisição; o webhook responde 200 logo depois de gravar no registro.",
+      "arquivos": [
+        "app.py",
+        "eventos.py"
+      ],
+      "mudanca": "m-webhook-assincrono"
+    },
+    {
+      "id": "tratador-pv",
+      "nome": "Tratador PV:",
+      "camada": "app",
+      "tipo": "modulo",
+      "tecnologia": "prefixo PV:",
+      "resumo": "Resposta aos botões da mensagem de programação de veículo, quando o bot passar a mandar botões com esse prefixo.",
+      "mudanca": "m-tratadores-fase2"
+    },
+    {
+      "id": "tratador-vazio",
+      "nome": "Tratador VAZIO:",
+      "camada": "app",
+      "tipo": "modulo",
+      "tecnologia": "prefixo VAZIO:",
+      "resumo": "Resposta aos botões da mensagem de deslocamento vazio, quando o bot passar a mandar botões com esse prefixo.",
+      "mudanca": "m-tratadores-fase2"
+    }
+  ],
+  "conexoes": [
+    {
+      "de": "motorista",
+      "para": "meta-api",
+      "rotulo": "toque no botão ou texto",
+      "protocolo": "WhatsApp",
+      "sincrono": false,
+      "volume": 1,
+      "bidirecional": true
+    },
+    {
+      "de": "meta-api",
+      "para": "tunel",
+      "rotulo": "POST /webhook assinado",
+      "protocolo": "HTTPS",
+      "sincrono": true,
+      "volume": 2
+    },
+    {
+      "de": "tunel",
+      "para": "webhook",
+      "rotulo": "só o caminho /webhook",
+      "protocolo": "HTTP local",
+      "sincrono": true,
+      "volume": 2
+    },
+    {
+      "de": "webhook",
+      "para": "registro",
+      "rotulo": "status, reserva m:<wamid>, recusas",
+      "protocolo": "SQLite",
+      "sincrono": true,
+      "volume": 2
+    },
+    {
+      "de": "webhook",
+      "para": "roteador",
+      "rotulo": "mensagem reservada",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "webhook",
+      "para": "laco-midia",
+      "rotulo": "enfileira mídia",
+      "protocolo": "queue",
+      "sincrono": false,
+      "volume": 1
+    },
+    {
+      "de": "roteador",
+      "para": "tratador-pergunta",
+      "rotulo": "PERG: ou texto livre",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "tratador-pergunta",
+      "para": "acesso-erp",
+      "rotulo": "registrar_resposta",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "tratador-pergunta",
+      "para": "registro",
+      "rotulo": "pergunta do lembrete citado",
+      "protocolo": "SQLite",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "tratador-pergunta",
+      "para": "cliente-meta",
+      "rotulo": "texto de confirmação",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "cliente-meta",
+      "para": "meta-api",
+      "rotulo": "POST /messages · GET mídia e templates",
+      "protocolo": "HTTPS",
+      "sincrono": true,
+      "volume": 2
+    },
+    {
+      "de": "acesso-erp",
+      "para": "sql-erp",
+      "rotulo": "EXEC das 4 procedures",
+      "protocolo": "ODBC",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "laco-envio",
+      "para": "acesso-erp",
+      "rotulo": "pendentes, enviada, abertas",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "laco-envio",
+      "para": "cliente-meta",
+      "rotulo": "pergunta e lembrete",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "laco-envio",
+      "para": "registro",
+      "rotulo": "pergunta enviada, lembrete, limpeza",
+      "protocolo": "SQLite",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "laco-envio",
+      "para": "pasta-midia",
+      "rotulo": "apaga mídia vencida",
+      "sincrono": false,
+      "volume": 1
+    },
+    {
+      "de": "laco-midia",
+      "para": "cliente-meta",
+      "rotulo": "baixar_midia",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "laco-midia",
+      "para": "pasta-midia",
+      "rotulo": "grava .parcial e renomeia",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "laco-midia",
+      "para": "registro",
+      "rotulo": "midias_pendentes, baixada/falhou",
+      "protocolo": "SQLite",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "painel-servidor",
+      "para": "api-interna",
+      "rotulo": "eventos, conversas, templates",
+      "protocolo": "HTTP local + token",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "painel-operacional",
+      "para": "api-interna",
+      "rotulo": "conversas, chat, resposta manual",
+      "protocolo": "HTTP local + token",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "bots",
+      "para": "api-interna",
+      "rotulo": "POST /interno/envios",
+      "protocolo": "HTTP local + token",
+      "sincrono": false,
+      "volume": 2
+    },
+    {
+      "de": "bots",
+      "para": "meta-api",
+      "rotulo": "envio direto pelo mesmo número",
+      "protocolo": "HTTPS",
+      "sincrono": true,
+      "volume": 2
+    },
+    {
+      "de": "api-interna",
+      "para": "registro",
+      "rotulo": "lê eventos e conversas, grava envios",
+      "protocolo": "SQLite",
+      "sincrono": true,
+      "volume": 2
+    },
+    {
+      "de": "api-interna",
+      "para": "acesso-erp",
+      "rotulo": "perguntas abertas, resposta manual",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "api-interna",
+      "para": "cliente-meta",
+      "rotulo": "chat em texto livre, templates",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "api-interna",
+      "para": "pasta-midia",
+      "rotulo": "serve o arquivo",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "config",
+      "para": "webhook",
+      "rotulo": "tokens, segredo, modos",
+      "sincrono": true,
+      "volume": 1
+    },
+    {
+      "de": "webhook",
+      "para": "fila-respostas",
+      "rotulo": "mensagem reservada",
+      "sincrono": false,
+      "volume": 1,
+      "mudanca": "m-webhook-assincrono"
+    },
+    {
+      "de": "fila-respostas",
+      "para": "roteador",
+      "rotulo": "trata fora da requisição",
+      "sincrono": true,
+      "volume": 1,
+      "mudanca": "m-webhook-assincrono"
+    },
+    {
+      "de": "roteador",
+      "para": "tratador-pv",
+      "rotulo": "prefixo PV:",
+      "sincrono": true,
+      "volume": 1,
+      "mudanca": "m-tratadores-fase2"
+    },
+    {
+      "de": "roteador",
+      "para": "tratador-vazio",
+      "rotulo": "prefixo VAZIO:",
+      "sincrono": true,
+      "volume": 1,
+      "mudanca": "m-tratadores-fase2"
+    }
+  ],
+  "fluxos": [
+    {
+      "id": "enviar-pergunta",
+      "nome": "Enviar a pergunta ao motorista",
+      "gatilho": "Laço de envio, a cada 20 s",
+      "passos": [
+        {
+          "de": "laco-envio",
+          "para": "acesso-erp",
+          "texto": "Pede as perguntas pendentes",
+          "rotulo": "perguntas_pendentes()"
+        },
+        {
+          "de": "acesso-erp",
+          "para": "sql-erp",
+          "texto": "Executa sp_perguntas_pendentes",
+          "rotulo": "EXEC",
+          "tempo": "≤ 20 s (timeout)"
+        },
+        {
+          "em": "laco-envio",
+          "texto": "Escolhe o template pela hora (1, 2 ou 3 h) e o telefone (de validação, por padrão)"
+        },
+        {
+          "de": "laco-envio",
+          "para": "cliente-meta",
+          "texto": "Monta o template com botões PERG:<id>:SIM/NAO"
+        },
+        {
+          "de": "cliente-meta",
+          "para": "meta-api",
+          "texto": "Envia a mensagem e recebe o wamid",
+          "rotulo": "POST /messages",
+          "tempo": "≤ 15 s (timeout)"
+        },
+        {
+          "de": "meta-api",
+          "para": "motorista",
+          "texto": "Entrega a pergunta no celular"
+        },
+        {
+          "de": "laco-envio",
+          "para": "registro",
+          "texto": "Guarda a pergunta enviada (base do lembrete)"
+        },
+        {
+          "de": "laco-envio",
+          "para": "acesso-erp",
+          "texto": "Grava o resultado do envio no ERP",
+          "rotulo": "sp_pergunta_enviada"
+        }
+      ],
+      "observacao": "Se o ERP falhar depois do envio, a pergunta fica em _sem_registro (memória) e o registro é tentado a cada ciclo, sem reenviar."
+    },
+    {
+      "id": "responder-pergunta",
+      "nome": "Motorista responde à pergunta",
+      "gatilho": "Motorista toca SIM ou NÃO (ou escreve)",
+      "passos": [
+        {
+          "de": "motorista",
+          "para": "meta-api",
+          "texto": "Toca no botão da pergunta"
+        },
+        {
+          "de": "meta-api",
+          "para": "tunel",
+          "texto": "Chama o webhook com o evento assinado",
+          "rotulo": "POST /webhook"
+        },
+        {
+          "de": "tunel",
+          "para": "webhook",
+          "texto": "Repassa só o caminho /webhook"
+        },
+        {
+          "em": "webhook",
+          "texto": "Confere a assinatura HMAC-SHA256 do corpo"
+        },
+        {
+          "de": "webhook",
+          "para": "registro",
+          "texto": "Reserva a mensagem pela chave m:<wamid>; repetida é ignorada",
+          "rotulo": "INSERT … ON CONFLICT"
+        },
+        {
+          "de": "webhook",
+          "para": "roteador",
+          "texto": "Entrega ao roteador"
+        },
+        {
+          "de": "roteador",
+          "para": "tratador-pergunta",
+          "texto": "Prefixo PERG: escolhe o tratador da pergunta"
+        },
+        {
+          "de": "acesso-erp",
+          "para": "sql-erp",
+          "texto": "sp_pergunta_resposta confere prazo e duplicidade e devolve o RESULTADO",
+          "rotulo": "EXEC"
+        },
+        {
+          "de": "cliente-meta",
+          "para": "meta-api",
+          "texto": "Envia a confirmação ao motorista; o webhook responde 200",
+          "rotulo": "POST /messages"
+        }
+      ],
+      "observacao": "Tudo isso acontece dentro da requisição do webhook: o 200 para a Meta só sai depois do ERP e da confirmação. Exceção na gravação devolve 500 e a Meta entrega de novo."
+    },
+    {
+      "id": "lembrete",
+      "nome": "Lembrete perto do prazo",
+      "gatilho": "Dentro do laço de envio, no máximo a cada 60 s",
+      "passos": [
+        {
+          "de": "laco-envio",
+          "para": "registro",
+          "texto": "Busca perguntas de 2 h e 3 h enviadas sem lembrete"
+        },
+        {
+          "em": "laco-envio",
+          "texto": "Filtra as que estão no horário (2 h: 30 min depois; 3 h: 5 min antes do fim)"
+        },
+        {
+          "de": "laco-envio",
+          "para": "acesso-erp",
+          "texto": "Confere no ERP se ainda estão sem resposta",
+          "rotulo": "sp_perguntas_abertas"
+        },
+        {
+          "de": "laco-envio",
+          "para": "registro",
+          "texto": "Marca o lembrete antes de chamar a Meta (sai uma vez só)"
+        },
+        {
+          "de": "cliente-meta",
+          "para": "meta-api",
+          "texto": "Envia o lembrete com os mesmos botões",
+          "rotulo": "POST /messages"
+        },
+        {
+          "de": "meta-api",
+          "para": "motorista",
+          "texto": "Entrega o lembrete"
+        }
+      ]
+    },
+    {
+      "id": "chat-painel",
+      "nome": "Equipe responde pela tela de conversa",
+      "gatilho": "Operador escreve no Painel do Operacional",
+      "passos": [
+        {
+          "de": "painel-operacional",
+          "para": "api-interna",
+          "texto": "Envia o texto com o token do Operacional",
+          "rotulo": "POST /interno/conversas/<id>/mensagens"
+        },
+        {
+          "em": "api-interna",
+          "texto": "Confere origem local, token e rota liberada"
+        },
+        {
+          "de": "api-interna",
+          "para": "registro",
+          "texto": "Lê a conversa e confere a janela de 24 h"
+        },
+        {
+          "de": "api-interna",
+          "para": "cliente-meta",
+          "texto": "Envia o texto livre"
+        },
+        {
+          "de": "cliente-meta",
+          "para": "meta-api",
+          "texto": "Mensagem sai pelo número oficial",
+          "rotulo": "POST /messages"
+        },
+        {
+          "de": "api-interna",
+          "para": "registro",
+          "texto": "Registra o envio como tratador chat, com o usuário"
+        }
+      ]
+    },
+    {
+      "id": "midia",
+      "nome": "Áudio ou foto recebidos",
+      "gatilho": "Motorista manda mídia",
+      "passos": [
+        {
+          "de": "meta-api",
+          "para": "tunel",
+          "texto": "Webhook com o midia_id"
+        },
+        {
+          "de": "tunel",
+          "para": "webhook",
+          "texto": "Repassa o evento"
+        },
+        {
+          "de": "webhook",
+          "para": "registro",
+          "texto": "Grava a mensagem com midia_id e mime"
+        },
+        {
+          "de": "webhook",
+          "para": "laco-midia",
+          "texto": "Enfileira o download e responde à Meta"
+        },
+        {
+          "de": "cliente-meta",
+          "para": "meta-api",
+          "texto": "Busca a URL e baixa o arquivo (host da Meta, até 16 MB)",
+          "tempo": "≤ 60 s (timeout)"
+        },
+        {
+          "de": "laco-midia",
+          "para": "pasta-midia",
+          "texto": "Grava .parcial e renomeia"
+        },
+        {
+          "de": "painel-operacional",
+          "para": "api-interna",
+          "texto": "Toca o áudio pela API",
+          "rotulo": "GET /interno/midia/<id>"
+        }
+      ]
+    }
+  ],
+  "gargalos": [
+    {
+      "id": "webhook-espera-erp-e-meta",
+      "titulo": "Webhook espera o ERP e a Meta antes de responder",
+      "severidade": "media",
+      "componentes": [
+        "webhook",
+        "tratador-pergunta",
+        "acesso-erp"
+      ],
+      "conexoes": [
+        {
+          "de": "tratador-pergunta",
+          "para": "acesso-erp"
+        },
+        {
+          "de": "tratador-pergunta",
+          "para": "cliente-meta"
+        }
+      ],
+      "sintoma": "Com o ERP lento, a resposta do motorista segura a requisição do webhook e uma das 4 threads do Waitress.",
+      "causa": "tratar_pergunta_prazo chama sp_pergunta_resposta (login até 10 s, consulta até 20 s) e envia a confirmação (até 15 s) dentro da requisição; GET /interno/midia também pode baixar da Meta (até 60 s) na hora.",
+      "impacto": "Pior caso ~45 s por resposta; com 4 threads ocupadas, status de entrega e telas dos painéis esperam na fila. A Meta pode reenviar (a deduplicação segura), mas a latência vai junto.",
+      "evidencia": [
+        "app.py:564",
+        "app.py:575",
+        "app.py:585",
+        "banco.py:17",
+        "banco.py:18",
+        "whatsapp.py:45",
+        "app.py:845",
+        "app.py:1190"
+      ],
+      "sugestao": "Responder 200 logo depois de reservar a mensagem e tratar numa fila própria (como a mídia), reaproveitando os estados processando/erro do registro para nova tentativa.",
+      "esforco": "M"
+    },
+    {
+      "id": "reenvio-apos-reinicio",
+      "titulo": "Pergunta enviada sem registro no ERP pode sair de novo após reinício",
+      "severidade": "baixa",
+      "componentes": [
+        "laco-envio",
+        "registro"
+      ],
+      "sintoma": "Motorista recebe a mesma pergunta duas vezes.",
+      "causa": "Quando a Meta aceita o envio mas sp_pergunta_enviada falha, a pergunta fica só em _sem_registro (dicionário em memória). Se o serviço reinicia antes de gravar, sp_perguntas_pendentes devolve a pergunta e ela é enviada de novo; a tabela perguntas_enviadas do SQLite já tem o envio, mas não é consultada antes de enviar.",
+      "impacto": "Exige ERP instável e reinício na mesma janela; a resposta continua única (a procedure trata duplicidade).",
+      "evidencia": [
+        "app.py:180",
+        "app.py:188",
+        "app.py:198",
+        "eventos.py:303"
+      ],
+      "sugestao": "Antes de enviar, pular a pergunta que já está em perguntas_enviadas e só tentar gravar o envio no ERP.",
+      "esforco": "P"
+    },
+    {
+      "id": "conversas-recalcula",
+      "titulo": "Lista de conversas reagrega 30 dias a cada leitura",
+      "severidade": "baixa",
+      "componentes": [
+        "api-interna",
+        "registro"
+      ],
+      "conexoes": [
+        {
+          "de": "api-interna",
+          "para": "registro"
+        }
+      ],
+      "sintoma": "Tela de conversas fica mais lenta conforme o registro cresce.",
+      "causa": "GET /interno/conversas roda INSERT OR IGNORE … SELECT DISTINCT sobre eventos e um GROUP BY com JOIN em toda a retenção a cada chamada.",
+      "impacto": "Hoje irrelevante (volume baixo); cresce com os status dos bots, que também passam pelo registro.",
+      "evidencia": [
+        "eventos.py:375",
+        "eventos.py:379",
+        "app.py:859"
+      ],
+      "sugestao": "Atualizar a tabela conversas na gravação do evento (ou com cache curto, como valores()), não na leitura.",
+      "esforco": "P"
+    }
+  ],
+  "escala": {
+    "resumo": "Volume baixo hoje (6 a 7 visitas por dia chegam a 3 h no cliente). O que limita não é CPU: é a latência do ERP e da Meta dentro do webhook, com 4 threads no Waitress e um processo só.",
+    "se_dobrar": [
+      "Dobrar as perguntas não pesa: o laço envia em sequência e ainda sobra quase todo o intervalo de 20 s.",
+      "Um novo tratador (PV:, VAZIO:) que também chame o ERP dentro do webhook multiplica o tempo de thread ocupada; é o momento de tirar o tratamento da requisição.",
+      "Mais bots no mesmo número aumentam os status de entrega (3 por mensagem: enviada, entregue, lida), todos gravados no SQLite; o registro de 30 dias e a lista de conversas crescem junto."
+    ]
+  },
+  "mudancas": [
+    {
+      "id": "m-tratadores-fase2",
+      "titulo": "Novos tratadores PV: e VAZIO:",
+      "status": "planejada",
+      "descricao": "Quando os bots de programação de veículo e de deslocamento passarem a mandar botões, cada um ganha um prefixo próprio e um tratador registrado no roteador (uma função + uma linha).",
+      "altera": [
+        "roteador",
+        "bots"
+      ],
+      "ganho": "Respostas aos outros bots viram dado, sem tocar no tratador da pergunta.",
+      "risco": "Mais chamadas ao ERP dentro do webhook (ver gargalo).",
+      "esforco": "M"
+    },
+    {
+      "id": "m-webhook-assincrono",
+      "titulo": "Webhook responde logo e trata em fila",
+      "status": "ideia",
+      "descricao": "O webhook só confere a assinatura, reserva a mensagem no registro e responde 200; uma thread trata as mensagens reservadas e repete as que ficaram em erro.",
+      "altera": [
+        "webhook",
+        "registro"
+      ],
+      "remove_conexoes": [
+        {
+          "de": "webhook",
+          "para": "roteador"
+        }
+      ],
+      "ganho": "Webhook em milissegundos, independente do ERP; threads do Waitress livres para os painéis.",
+      "risco": "A nova tentativa deixa de ser da Meta (500) e passa a ser do serviço: precisa de limite de tentativas e alerta.",
+      "esforco": "M"
+    }
+  ]
+}
